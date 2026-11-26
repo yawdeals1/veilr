@@ -14,11 +14,39 @@
 
 pub mod error;
 pub mod http;
+pub mod openai_compat;
 pub mod provider;
 pub mod sse;
 pub mod types;
 
 pub use error::LlmError;
 pub use http::{build_client, HttpOptions, USER_AGENT};
+pub use openai_compat::{OpenAiCompatConfig, OpenAiCompatProvider};
 pub use provider::{validate_base_url, ApiKey, LlmProvider};
 pub use types::{ChatDelta, ChatMessage, ChatRequest, ContentPart, ProviderId, Role};
+
+use std::sync::Arc;
+use veilr_contract::{ProviderConfig, ProviderKind};
+
+/// Builds the adapter for a stored provider config. Adapters not wired yet return
+/// [`LlmError::Config`].
+pub fn provider_for(
+    cfg: &ProviderConfig,
+    key: Option<ApiKey>,
+    http: reqwest::Client,
+) -> Result<Arc<dyn LlmProvider>, LlmError> {
+    Ok(match cfg.kind {
+        ProviderKind::OpenAi | ProviderKind::OpenaiCompat => Arc::new(OpenAiCompatProvider::new(
+            OpenAiCompatConfig::from_provider_config(cfg, key)?,
+            http,
+        )),
+        ProviderKind::Anthropic
+        | ProviderKind::Gemini
+        | ProviderKind::Azure
+        | ProviderKind::OpencodeGo => {
+            return Err(LlmError::Config(
+                "this provider isn't supported in this build yet".into(),
+            ))
+        }
+    })
+}
