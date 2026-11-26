@@ -491,7 +491,7 @@ Agents tick boxes here when a milestone's exit criteria pass (individual tasks a
 - [ ] A3 VAD, local STT, pipeline
 - [ ] A4 Overlay UI, screen capture, commands
 - [ ] A5 Packaging and verification
-- [ ] B1 Storage, settings, secrets
+- [x] B1 Storage, settings, secrets
 - [ ] B2 LLM core
 - [ ] B3 OpenCode Go and cloud STT
 - [ ] B4 Context, personal context, Assistant
