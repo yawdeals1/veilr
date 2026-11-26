@@ -10,6 +10,34 @@ publish = false
 
 [dependencies]
 veilr-contract.workspace = true
+async-trait.workspace = true
+base64 = "0.22.1"
+bytes = "1.12.2"
+eventsource-stream = "0.2.3"
+futures-util = { version = "0.3.32", default-features = false, features = ["std"] }
+# `rustls-no-provider` + our own `ring` provider: rustls with the OS certificate store
+# (rustls-platform-verifier) and no build tools beyond MSVC (no cmake/nasm for aws-lc).
+reqwest = { version = "0.13.5", default-features = false, features = [
+  "rustls-no-provider",
+  "http2",
+  "charset",
+  "system-proxy",
+  "stream",
+  "json",
+  "query",
+] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "macros"] }
+tokio-util.workspace = true
+tracing.workspace = true
+url = "2.5.9"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+wiremock = "0.6.5"
 
 [lints]
 workspace = true
