@@ -14,6 +14,7 @@
 
 pub mod anthropic;
 pub mod error;
+pub mod gemini;
 pub mod http;
 pub mod openai_compat;
 pub mod provider;
@@ -22,6 +23,7 @@ pub mod types;
 
 pub use anthropic::AnthropicProvider;
 pub use error::LlmError;
+pub use gemini::GeminiProvider;
 pub use http::{build_client, HttpOptions, USER_AGENT};
 pub use openai_compat::{OpenAiCompatConfig, OpenAiCompatProvider};
 pub use provider::{validate_base_url, ApiKey, LlmProvider};
@@ -47,7 +49,8 @@ pub fn provider_for(
             http,
         )),
         ProviderKind::Anthropic => Arc::new(AnthropicProvider::new(cfg, need_key()?, http)?),
-        ProviderKind::Gemini | ProviderKind::Azure | ProviderKind::OpencodeGo => {
+        ProviderKind::Gemini => Arc::new(GeminiProvider::new(cfg, need_key()?, http)?),
+        ProviderKind::Azure | ProviderKind::OpencodeGo => {
             return Err(LlmError::Config(
                 "this provider isn't supported in this build yet".into(),
             ))
