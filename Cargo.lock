@@ -4840,6 +4840,7 @@ dependencies = [
  "futures-util",
  "rpassword",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
@@ -4847,6 +4848,7 @@ dependencies = [
  "veilr-contract",
  "veilr-llm",
  "veilr-store",
+ "wiremock",
  "zeroize",
 ]
 
