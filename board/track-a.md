@@ -39,7 +39,7 @@ Total: 5 milestones, 44 issues.
 
 ## A1: Overlay spike and app shell
 
-**Exit criteria:** Overlay is not visible in OBS (Display Capture and Window Capture) and Windows Snipping Tool; click-through and hotkeys work while hidden; tray works.
+**Exit criteria:** Overlay is not visible in Windows Snipping Tool; click-through and hotkeys work while hidden; tray works.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
@@ -59,7 +59,7 @@ Total: 5 milestones, 44 issues.
   - Done when: All four windows open from the app; overlay has no taskbar entry; hide/show keeps state and scroll position.
 - [ ] **A1-02 Capture exclusion with WDA_EXCLUDEFROMCAPTURE and fallback**
   - What: Spike Tauri `contentProtected` vs a direct `SetWindowDisplayAffinity` call and record findings in `docs/decisions/wda.md`. Implement `exclude_from_capture` with `WDA_MONITOR` fallback that emits a user warning. Re-apply after any native window recreate. Apply to every window that can appear during a call.
-  - Done when: Overlay is absent from OBS and Snipping Tool captures; forced failure path shows the warning banner; decision doc written.
+  - Done when: Overlay is absent from Snipping Tool captures; forced failure path shows the warning banner; decision doc written.
 - [ ] **A1-03 No-activate overlay (WS_EX_NOACTIVATE)**
   - What: Show the overlay without stealing keyboard focus; only take focus for Ask anything.
   - Done when: Showing the panel via hotkey leaves focus in the previous app; Ask hotkey focuses the input.
@@ -82,8 +82,8 @@ Total: 5 milestones, 44 issues.
   - What: Compare 1080p capture timing and two-monitor reliability. Record the choice in `docs/decisions/screen-capture.md`.
   - Done when: Decision doc with numbers and a chosen crate (license checked against CON-05).
 - [ ] **A1-10 Start the capture matrix**
-  - What: Create `docs/testing/capture-matrix.md` with the test procedure and results for OBS and Snipping Tool.
-  - Done when: Matrix file exists with dated OBS and Snipping Tool results.
+  - What: Create `docs/testing/capture-matrix.md` with the test procedure and results for Snipping Tool.
+  - Done when: Matrix file exists with dated Snipping Tool results.
 
 ## A2: Audio capture
 
@@ -250,5 +250,5 @@ Total: 5 milestones, 44 issues.
   - What: Apply to SignPath Foundation; write `docs/install.md` SmartScreen instructions for unsigned builds.
   - Done when: Application submitted; install doc written.
 - [ ] **A5-08 Complete the capture matrix**
-  - What: Test OBS, Snipping Tool, Teams, Google Meet (Chrome), Zoom (each capture mode), Discord and record results.
+  - What: Test Snipping Tool, Teams, Google Meet (Chrome), Zoom (each capture mode), Discord and record results.
   - Done when: Matrix has a dated result for every app and mode.

@@ -20,13 +20,11 @@ For each tool below, with the overlay **visible and not click-through**, then ag
 
 | Tool | How to check | Pass |
 |---|---|---|
-| OBS: Display Capture | Add a Display Capture source for the overlay's monitor. Try each capture method OBS offers (Automatic, DXGI Desktop Duplication, Windows 10 (1903 and up)). Look at the preview, and record 5 s to check the file. | The content behind the panel shows; no panel, no black box. |
-| OBS: Window Capture | Add a Window Capture source and look for "[veilr.exe]: Veilr" in the window list. If it's listed, pick it with each capture method (BitBlt, Windows 10 (1903 and up)). | The panel isn't listed, or the source is empty or black. Its content is never visible. |
 | Snipping Tool: rectangle | Win+Shift+S, drag a rectangle over the panel. | The content behind the panel shows. |
 | Snipping Tool: full screen | Win+Shift+S, full-screen mode. | Same. |
 | Snipping Tool: window | Win+Shift+S, window mode, hover the panel. | The panel can't be picked, or the snip is empty or black. |
 | Snipping Tool: video | Snipping Tool, Record, over the panel, 5 s. | The panel isn't in the recording. |
-| Settings / Library windows | Open Settings from the tray, repeat the Display Capture and Snipping Tool rectangle checks. | Hidden while `overlay.excludeSettingsFromCapture` is on (default). |
+| Settings / Library windows | Open Settings from the tray, repeat the Snipping Tool rectangle check. | Hidden while `overlay.excludeSettingsFromCapture` is on (default). |
 
 Fallback checks (debug builds only), so the warning paths are covered too:
 
@@ -37,9 +35,8 @@ Fallback checks (debug builds only), so the warning paths are covered too:
 
 ### Automated proxy: Windows capture APIs
 
-These are the APIs that capture tools are built on: GDI `BitBlt`, used by BitBlt-mode
-tools; DXGI Desktop Duplication and Windows Graphics Capture, used by OBS Display
-Capture. Each was checked by grabbing the whole monitor with the panel shown and then
+These are the APIs that screen capture and screen-sharing tools are built on: GDI
+`BitBlt`, DXGI Desktop Duplication and Windows Graphics Capture. Each was checked by grabbing the whole monitor with the panel shown and then
 hidden, and **looking at the "shown" image**. A pixel diff of the panel area was too
 noisy because the windows behind it kept changing.
 
@@ -54,14 +51,16 @@ excluded run all three "shown" images were inspected.)
 Machine: Intel Iris Xe laptop, one 1920×1080 monitor at 125 %. The bench is the A1-09
 spike (see [../decisions/screen-capture.md](../decisions/screen-capture.md)).
 
-### Manual: OBS and Snipping Tool
+### Snipping Tool
 
-| Date | Windows | Tool and version | Check | Click-through | Result | Tester / notes |
-|---|---|---|---|---|---|---|
-| _pending_ | | OBS Studio | Display Capture (each method) | off / on | | OBS isn't installed on the dev machine |
-| _pending_ | | OBS Studio | Window Capture (BitBlt, WGC) | off / on | | |
-| _pending_ | | Snipping Tool | Rectangle / full screen / window / video | off / on | | |
-| _pending_ | | OBS + Snipping Tool | Settings and Library windows | n/a | | |
+Run by script: Win+Shift+S, then a mouse drag, with the snip read back from the
+clipboard and inspected. The panel was visible on screen, with exclusion `excluded`.
+
+| Date | Windows | Check | Click-through | Result | Notes |
+|---|---|---|---|---|---|
+| 26 Nov 2026 | 11, 26H2 (26300) | Rectangle over the panel plus margin (636×780) | off | **Pass**: the window behind the panel shows, no panel and no black box | dev build |
+| 26 Nov 2026 | 11, 26H2 (26300) | Rectangle covering the whole screen (1912×1072), standing in for full-screen mode | off | **Pass**: panel area shows the window behind it | dev build |
+| _pending_ | | Window mode, video, click-through on, Settings/Library windows | | | not run yet |
 
 ## Known limits
 

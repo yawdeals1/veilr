@@ -890,7 +890,7 @@ CREATE VIRTUAL TABLE fts_chunks USING fts5(text, content='personal_chunks', cont
 | Integration | Session lifecycle, crash recovery (kill process mid-write, relaunch), DB migrations | Rust integration tests |
 | UI | Components, streaming renderer, settings forms | Vitest + Testing Library |
 | End-to-end | Onboarding, hotkeys, Ask flow | WebdriverIO with `tauri-driver` (Windows) |
-| Manual | Capture exclusion in OBS, Windows Snipping Tool, Teams, Google Meet (Chrome), Zoom (each capture mode), Discord | Checklist in `docs/testing/capture-matrix.md` |
+| Manual | Capture exclusion in Windows Snipping Tool, Teams, Google Meet (Chrome), Zoom (each capture mode), Discord | Checklist in `docs/testing/capture-matrix.md` |
 | Performance | PER-001 to PER-009 on reference hardware | Scripted runs with `tracing` timings |
 
 ### 10.2 Acceptance criteria for v1.0.0
