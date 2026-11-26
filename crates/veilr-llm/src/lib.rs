@@ -12,6 +12,7 @@
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
+pub mod anthropic;
 pub mod error;
 pub mod http;
 pub mod openai_compat;
@@ -19,6 +20,7 @@ pub mod provider;
 pub mod sse;
 pub mod types;
 
+pub use anthropic::AnthropicProvider;
 pub use error::LlmError;
 pub use http::{build_client, HttpOptions, USER_AGENT};
 pub use openai_compat::{OpenAiCompatConfig, OpenAiCompatProvider};
@@ -28,22 +30,24 @@ pub use types::{ChatDelta, ChatMessage, ChatRequest, ContentPart, ProviderId, Ro
 use std::sync::Arc;
 use veilr_contract::{ProviderConfig, ProviderKind};
 
-/// Builds the adapter for a stored provider config. Adapters not wired yet return
-/// [`LlmError::Config`].
+/// Builds the adapter for a stored provider config. OpenCode Go (B3) and Azure (B2-06)
+/// are not wired yet and return [`LlmError::Config`].
 pub fn provider_for(
     cfg: &ProviderConfig,
     key: Option<ApiKey>,
     http: reqwest::Client,
 ) -> Result<Arc<dyn LlmProvider>, LlmError> {
+    let need_key = || {
+        key.clone()
+            .ok_or_else(|| LlmError::Config("no API key is stored".into()))
+    };
     Ok(match cfg.kind {
         ProviderKind::OpenAi | ProviderKind::OpenaiCompat => Arc::new(OpenAiCompatProvider::new(
-            OpenAiCompatConfig::from_provider_config(cfg, key)?,
+            OpenAiCompatConfig::from_provider_config(cfg, key.clone())?,
             http,
         )),
-        ProviderKind::Anthropic
-        | ProviderKind::Gemini
-        | ProviderKind::Azure
-        | ProviderKind::OpencodeGo => {
+        ProviderKind::Anthropic => Arc::new(AnthropicProvider::new(cfg, need_key()?, http)?),
+        ProviderKind::Gemini | ProviderKind::Azure | ProviderKind::OpencodeGo => {
             return Err(LlmError::Config(
                 "this provider isn't supported in this build yet".into(),
             ))
