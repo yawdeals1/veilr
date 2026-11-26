@@ -4,10 +4,12 @@
 //! audio pipeline and Tauri commands live here. Until the join (plan.md §7) every
 //! service in [`app_state::AppState`] is a mock from `veilr-contract`.
 
+pub mod ai;
 pub mod app_state;
 pub mod commands;
 pub mod events;
 pub mod hotkeys;
+pub mod tray;
 pub mod wm;
 
 use std::sync::Arc;
@@ -24,6 +26,14 @@ pub fn run() {
     init_logging();
 
     let result = tauri::Builder::default()
+        // OVL-012: must be the first plugin. A second launch exits at once and this
+        // callback runs in the first instance, which shows its panel.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            tracing::info!("second launch: showing the existing panel");
+            if let Err(e) = wm::overlay::show(app) {
+                tracing::warn!(error = %e.message, "could not show the panel for a second launch");
+            }
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(hotkeys::on_shortcut)
@@ -31,6 +41,7 @@ pub fn run() {
         )
         .manage(app_state::AppState::mock())
         .manage(hotkeys::HotkeyMap::default())
+        .manage(ai::HotkeyRequests::default())
         .invoke_handler(tauri::generate_handler![
             commands::overlay_get,
             commands::overlay_set,
@@ -52,6 +63,7 @@ pub fn run() {
             app.manage(ctl.clone());
 
             wm::overlay::create(&handle, &ctl)?;
+            tray::create(&handle)?;
 
             let failed = hotkeys::register(&handle, &settings.hotkeys);
             if !failed.is_empty() {
