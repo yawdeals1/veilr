@@ -485,7 +485,7 @@ Early partial joins are allowed and encouraged (for example, wiring B2's real pr
 
 Agents tick boxes here when a milestone's exit criteria pass (individual tasks are tracked in PRs/commits by ID).
 
-- [ ] Phase 0
+- [x] Phase 0
 - [ ] A1 Overlay spike and shell
 - [ ] A2 Audio capture
 - [ ] A3 VAD, local STT, pipeline
