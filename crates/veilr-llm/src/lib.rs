@@ -15,6 +15,7 @@
 pub mod error;
 pub mod http;
 pub mod provider;
+pub mod sse;
 pub mod types;
 
 pub use error::LlmError;
