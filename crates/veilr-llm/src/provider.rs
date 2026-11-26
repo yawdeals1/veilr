@@ -16,10 +16,18 @@ pub trait LlmProvider: Send + Sync {
     /// The configured provider id.
     fn id(&self) -> ProviderId;
 
-    /// Models the provider offers (OCG-003, F-PR-03).
+    /// Whether [`Self::list_models`] can return the provider's models. When `false` the
+    /// user enters model ids by hand (F-PR-04) and "Test connection" sends a minimal chat
+    /// request instead (LLM-011).
+    fn lists_models(&self) -> bool {
+        true
+    }
+
+    /// Models the provider offers (OCG-003, F-PR-04). Empty when
+    /// [`Self::lists_models`] is `false`.
     async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError>;
 
-    /// Checks that the endpoint and key work (LLM-011).
+    /// Checks that the endpoint and key work without needing a model id (LLM-011).
     async fn test(&self) -> Result<(), LlmError>;
 
     /// Starts a streaming answer. The outer `Result` fails if the request is rejected
@@ -80,6 +88,24 @@ pub fn validate_base_url(raw: &str, allow_insecure_http: bool) -> Result<Url, Ll
         other => Err(LlmError::Config(format!(
             "unsupported URL scheme \"{other}\" (use https)"
         ))),
+    }
+}
+
+/// Checks a value that goes into a URL path (model or deployment id): letters, digits,
+/// `-`, `_` and `.` only, so it can't change the path or add a query.
+pub(crate) fn check_path_segment<'a>(value: &'a str, what: &str) -> Result<&'a str, LlmError> {
+    if !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
+    {
+        Ok(value)
+    } else {
+        Err(LlmError::Config(format!(
+            "\"{value}\" is not a valid {what}"
+        )))
     }
 }
 

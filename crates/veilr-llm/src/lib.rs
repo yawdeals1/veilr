@@ -8,11 +8,12 @@
 //!   Veilr user agent, `HTTPS_PROXY`).
 //! - [`sse`]: SSE framing and the per-adapter event parser hook (LLM-002).
 //! - Adapters: [`openai_compat`] (OpenAI and every compatible endpoint, with presets),
-//!   [`anthropic`], [`gemini`].
+//!   [`anthropic`], [`gemini`], [`azure`] (on top of `openai_compat`).
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
 pub mod anthropic;
+pub mod azure;
 pub mod error;
 pub mod gemini;
 pub mod http;
@@ -32,8 +33,8 @@ pub use types::{ChatDelta, ChatMessage, ChatRequest, ContentPart, ProviderId, Ro
 use std::sync::Arc;
 use veilr_contract::{ProviderConfig, ProviderKind};
 
-/// Builds the adapter for a stored provider config. OpenCode Go (B3) and Azure (B2-06)
-/// are not wired yet and return [`LlmError::Config`].
+/// Builds the adapter for a stored provider config. OpenCode Go (B3) is not wired yet
+/// and returns [`LlmError::Config`].
 pub fn provider_for(
     cfg: &ProviderConfig,
     key: Option<ApiKey>,
@@ -50,7 +51,8 @@ pub fn provider_for(
         )),
         ProviderKind::Anthropic => Arc::new(AnthropicProvider::new(cfg, need_key()?, http)?),
         ProviderKind::Gemini => Arc::new(GeminiProvider::new(cfg, need_key()?, http)?),
-        ProviderKind::Azure | ProviderKind::OpencodeGo => {
+        ProviderKind::Azure => Arc::new(azure::azure_provider(cfg, need_key()?, http)?),
+        ProviderKind::OpencodeGo => {
             return Err(LlmError::Config(
                 "this provider isn't supported in this build yet".into(),
             ))

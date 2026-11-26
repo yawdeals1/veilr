@@ -1,0 +1,14 @@
+data: {"choices":[],"created":0,"id":"","model":"","object":"","prompt_filter_results":[{"prompt_index":0,"content_filter_results":{"hate":{"filtered":false,"severity":"safe"},"self_harm":{"filtered":false,"severity":"safe"},"sexual":{"filtered":false,"severity":"safe"},"violence":{"filtered":false,"severity":"safe"}}}]}
+
+data: {"choices":[{"content_filter_results":{},"delta":{"content":"","role":"assistant"},"finish_reason":null,"index":0}],"created":1,"id":"chatcmpl-az1","model":"gpt-test","object":"chat.completion.chunk","usage":null}
+
+data: {"choices":[{"content_filter_results":{"hate":{"filtered":false,"severity":"safe"}},"delta":{"content":"Hi from"},"finish_reason":null,"index":0}],"created":1,"id":"chatcmpl-az1","model":"gpt-test","object":"chat.completion.chunk","usage":null}
+
+data: {"choices":[{"content_filter_results":{"hate":{"filtered":false,"severity":"safe"}},"delta":{"content":" Azure"},"finish_reason":null,"index":0}],"created":1,"id":"chatcmpl-az1","model":"gpt-test","object":"chat.completion.chunk","usage":null}
+
+data: {"choices":[{"content_filter_results":{},"delta":{},"finish_reason":"stop","index":0}],"created":1,"id":"chatcmpl-az1","model":"gpt-test","object":"chat.completion.chunk","usage":null}
+
+data: {"choices":[],"created":1,"id":"chatcmpl-az1","model":"gpt-test","object":"chat.completion.chunk","usage":{"completion_tokens":3,"prompt_tokens":11,"total_tokens":14}}
+
+data: [DONE]
+

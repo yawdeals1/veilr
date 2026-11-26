@@ -13,7 +13,8 @@ use tokio_util::sync::CancellationToken;
 use veilr_contract::{ModelInfo, ProviderConfig, ProviderKind};
 
 use crate::provider::{
-    join, message_from_value, parse_json, send, temperature_json, u32_at, validate_base_url,
+    check_path_segment, join, message_from_value, parse_json, send, temperature_json, u32_at,
+    validate_base_url,
 };
 use crate::sse::{delta_stream, EventParser, SseEvent, Step};
 use crate::{ApiKey, ChatDelta, ChatRequest, ContentPart, LlmError, LlmProvider, ProviderId, Role};
@@ -152,6 +153,33 @@ pub struct OpenAiCompatConfig {
     pub stream_usage: bool,
     /// Extra headers on every request (used by OpenCode Go for `x-opencode-session`).
     pub extra_headers: Vec<(String, String)>,
+    /// How the key is sent.
+    pub auth: AuthStyle,
+    /// How the chat URL is built.
+    pub routing: Routing,
+}
+
+/// How the API key is sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthStyle {
+    /// `Authorization: Bearer <key>` (OpenAI and nearly every compatible server).
+    Bearer,
+    /// The key as the value of a named header (Azure: `api-key`).
+    Header(&'static str),
+}
+
+/// How request URLs are built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Routing {
+    /// `{base}/chat/completions` and `{base}/models`; the model goes in the body.
+    Standard,
+    /// Azure deployment URLs: `{base}/openai/deployments/{model}/chat/completions?api-version=`.
+    /// The model id is the deployment name. There is no key-authenticated deployment
+    /// list, so model listing is unsupported (manual entry, F-PR-04).
+    AzureDeployment {
+        /// `api-version` query value.
+        api_version: &'static str,
+    },
 }
 
 impl OpenAiCompatConfig {
@@ -198,6 +226,8 @@ impl OpenAiCompatConfig {
             max_tokens_field: preset.max_tokens_field,
             stream_usage: preset.stream_usage,
             extra_headers: Vec::new(),
+            auth: AuthStyle::Bearer,
+            routing: Routing::Standard,
         })
     }
 }
@@ -223,7 +253,10 @@ impl OpenAiCompatProvider {
     fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
         let mut rb = self.http.request(method, join(&self.cfg.base_url, path));
         if let Some(k) = &self.cfg.api_key {
-            rb = rb.bearer_auth(k.expose());
+            rb = match self.cfg.auth {
+                AuthStyle::Bearer => rb.bearer_auth(k.expose()),
+                AuthStyle::Header(name) => rb.header(name, k.expose()),
+            };
         }
         for (k, v) in &self.cfg.extra_headers {
             rb = rb.header(k, v);
@@ -336,7 +369,14 @@ impl LlmProvider for OpenAiCompatProvider {
         self.cfg.id.clone()
     }
 
+    fn lists_models(&self) -> bool {
+        self.cfg.routing == Routing::Standard
+    }
+
     async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
+        if !self.lists_models() {
+            return Ok(Vec::new());
+        }
         let resp = send(
             self.request(reqwest::Method::GET, MODELS_PATH),
             &CancellationToken::new(),
@@ -368,6 +408,11 @@ impl LlmProvider for OpenAiCompatProvider {
     }
 
     async fn test(&self) -> Result<(), LlmError> {
+        if !self.lists_models() {
+            return Err(LlmError::Config(
+                "this provider can't list models; test it with a model id".into(),
+            ));
+        }
         self.list_models().await.map(|_| ())
     }
 
@@ -376,8 +421,19 @@ impl LlmProvider for OpenAiCompatProvider {
         req: ChatRequest,
         cancel: CancellationToken,
     ) -> Result<BoxStream<'static, Result<ChatDelta, LlmError>>, LlmError> {
-        let rb = self
-            .request(reqwest::Method::POST, CHAT_PATH)
+        let rb = match self.cfg.routing {
+            Routing::Standard => self.request(reqwest::Method::POST, CHAT_PATH),
+            Routing::AzureDeployment { api_version } => self
+                .request(
+                    reqwest::Method::POST,
+                    &format!(
+                        "/openai/deployments/{}{CHAT_PATH}",
+                        check_path_segment(&req.model, "deployment name")?
+                    ),
+                )
+                .query(&[("api-version", api_version)]),
+        };
+        let rb = rb
             .header(reqwest::header::ACCEPT, "text/event-stream")
             .json(&self.request_body(&req));
         let resp = send(rb, &cancel).await?;
