@@ -4837,12 +4837,15 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "futures-util",
  "rpassword",
  "serde_json",
  "tokio",
+ "tokio-util",
  "tracing",
  "tracing-subscriber",
  "veilr-contract",
+ "veilr-llm",
  "veilr-store",
  "zeroize",
 ]
@@ -4860,12 +4863,14 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
  "url",
  "veilr-contract",
+ "veilr-store",
  "wiremock",
 ]
 

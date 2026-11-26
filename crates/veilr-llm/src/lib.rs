@@ -8,6 +8,8 @@
 //!   Veilr user agent, `HTTPS_PROXY`).
 //! - [`stream_with_policy`]: first-token / idle timeouts and the one retry before the
 //!   first token (LLM-007, LLM-009).
+//! - [`LlmProviderService`]: the real `ProviderService` (provider configs, keys from
+//!   Credential Manager, "Test connection", cached model lists).
 //! - [`sse`]: SSE framing and the per-adapter event parser hook (LLM-002).
 //! - Adapters: [`openai_compat`] (OpenAI and every compatible endpoint, with presets),
 //!   [`anthropic`], [`gemini`], [`azure`] (on top of `openai_compat`).
@@ -22,6 +24,7 @@ pub mod http;
 pub mod openai_compat;
 pub mod policy;
 pub mod provider;
+pub mod service;
 pub mod sse;
 pub mod types;
 
@@ -32,6 +35,7 @@ pub use http::{build_client, HttpOptions, USER_AGENT};
 pub use openai_compat::{OpenAiCompatConfig, OpenAiCompatProvider};
 pub use policy::{stream_with_policy, StreamPolicy};
 pub use provider::{validate_base_url, ApiKey, LlmProvider};
+pub use service::LlmProviderService;
 pub use types::{ChatDelta, ChatMessage, ChatRequest, ContentPart, ProviderId, Role};
 
 use std::sync::Arc;
