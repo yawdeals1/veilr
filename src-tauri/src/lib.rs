@@ -5,15 +5,60 @@
 //! service in [`app_state::AppState`] is a mock from `veilr-contract`.
 
 pub mod app_state;
+pub mod commands;
+pub mod events;
+pub mod hotkeys;
+pub mod wm;
 
+use std::sync::Arc;
+
+use tauri::Manager;
 use veilr_contract::redact::RedactingMakeWriter;
+use veilr_contract::OverlayState;
+
+use crate::events::TauriEventSink;
+use crate::wm::overlay::OverlayController;
 
 /// Builds and runs the Tauri application. Blocks until the app exits.
 pub fn run() {
     init_logging();
 
     let result = tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(hotkeys::on_shortcut)
+                .build(),
+        )
         .manage(app_state::AppState::mock())
+        .manage(hotkeys::HotkeyMap::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::overlay_get,
+            commands::overlay_set,
+            commands::window_open,
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let settings =
+                tauri::async_runtime::block_on(app.state::<app_state::AppState>().settings.get());
+
+            let ctl = Arc::new(OverlayController::new(
+                OverlayState {
+                    opacity: settings.overlay.opacity,
+                    layout: settings.overlay.layout,
+                    ..Default::default()
+                },
+                Arc::new(TauriEventSink::new(handle.clone())),
+            ));
+            app.manage(ctl.clone());
+
+            wm::overlay::create(&handle, &ctl)?;
+
+            let failed = hotkeys::register(&handle, &settings.hotkeys);
+            if !failed.is_empty() {
+                tracing::warn!(?failed, "some hotkeys could not be registered");
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!());
 
     if let Err(e) = result {
