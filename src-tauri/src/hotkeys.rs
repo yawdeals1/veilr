@@ -1,20 +1,25 @@
 //! Global hotkeys, dispatched in the Core so they work while the panel is hidden or
-//! click-through (HKY-003).
+//! click-through (HKY-001, HKY-003).
 //!
-//! A1 registers the panel hotkeys only: show/hide, Ask anything, click-through and move.
-//! AI, tier, listening and cancel hotkeys are added with their handlers in A1-08, so this
-//! build never grabs a key combination it can't act on.
+//! Every PRD §7.2 default is registered from `Settings.hotkeys` at startup. AI hotkeys
+//! start their request in the Core ([`crate::ai`]); when no provider is configured they
+//! show the panel with a setup prompt (HKY-004). Every press is also emitted as
+//! `hotkey://action` for UI-side effects such as focusing the Ask input.
+//!
+//! Pause/resume listening only emits `hotkey://action` until the audio pipeline exists
+//! (A2/A3). Live re-registration on settings change is A4-10.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 use veilr_contract::events::names;
 use veilr_contract::{HotkeyAction, HotkeyActionEvent, Hotkeys};
 
+use crate::ai;
 use crate::wm::movement::{Direction, MOVE_STEP_PX, NUDGE_STEP_PX};
-use crate::wm::overlay;
+use crate::wm::overlay::{self, OverlayController};
 
 /// What a registered shortcut does.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,14 +40,21 @@ pub fn bindings(h: &Hotkeys) -> Vec<(String, Binding)> {
         action,
         step_px: None,
     };
-    let mut out = vec![
-        (h.toggle_overlay.clone(), plain(HotkeyAction::ToggleOverlay)),
-        (h.ask.clone(), plain(HotkeyAction::Ask)),
-        (
-            h.toggle_click_through.clone(),
-            plain(HotkeyAction::ToggleClickThrough),
-        ),
-    ];
+    let mut out: Vec<(String, Binding)> = [
+        (&h.toggle_overlay, HotkeyAction::ToggleOverlay),
+        (&h.say, HotkeyAction::Say),
+        (&h.assist, HotkeyAction::Assist),
+        (&h.ask, HotkeyAction::Ask),
+        (&h.recap, HotkeyAction::Recap),
+        (&h.code, HotkeyAction::Code),
+        (&h.toggle_tier, HotkeyAction::ToggleTier),
+        (&h.toggle_listening, HotkeyAction::ToggleListening),
+        (&h.toggle_click_through, HotkeyAction::ToggleClickThrough),
+        (&h.cancel, HotkeyAction::Cancel),
+    ]
+    .into_iter()
+    .map(|(accel, action)| (accel.clone(), plain(action)))
+    .collect();
     let arrows = [
         ("Left", HotkeyAction::MoveLeft),
         ("Right", HotkeyAction::MoveRight),
@@ -114,9 +126,25 @@ pub fn dispatch(app: &AppHandle, b: Binding) {
         HotkeyAction::ToggleOverlay => overlay::toggle(app),
         HotkeyAction::Ask => overlay::focus_for_input(app),
         HotkeyAction::ToggleClickThrough => overlay::toggle_click_through(app).map(|_| ()),
-        a => match Direction::from_action(a) {
-            Some(dir) => overlay::step(app, dir, b.step_px.unwrap_or(MOVE_STEP_PX)),
-            None => Ok(()),
+        HotkeyAction::ToggleTier => {
+            if let Some(c) = app.try_state::<Arc<OverlayController>>() {
+                c.update(|s| s.tier = s.tier.toggled());
+            }
+            Ok(())
+        }
+        HotkeyAction::Cancel => {
+            ai::cancel_current(app);
+            Ok(())
+        }
+        // No audio pipeline yet (A2/A3): the press is only emitted below.
+        HotkeyAction::ToggleListening => Ok(()),
+        a => match (ai::mode_for(a), Direction::from_action(a)) {
+            (Some(mode), _) => {
+                ai::start_from_hotkey(app, mode);
+                Ok(())
+            }
+            (None, Some(dir)) => overlay::step(app, dir, b.step_px.unwrap_or(MOVE_STEP_PX)),
+            (None, None) => Ok(()),
         },
     };
     if let Err(e) = result {
@@ -137,8 +165,36 @@ mod tests {
             let s: Shortcut = accel.parse().unwrap_or_else(|e| panic!("{accel}: {e}"));
             assert!(ids.insert(s.id()), "duplicate shortcut {accel}");
         }
-        // 3 panel actions + 4 arrows x 2 step sizes.
-        assert_eq!(b.len(), 11);
+        // 10 actions + 4 arrows x 2 step sizes.
+        assert_eq!(b.len(), 18);
+    }
+
+    /// HKY-001: every PRD §7.2 action has a binding.
+    #[test]
+    fn every_action_is_bound() {
+        let b = bindings(&Hotkeys::default());
+        let bound: std::collections::HashSet<_> = b.iter().map(|(_, b)| b.action).collect();
+        for a in [
+            HotkeyAction::ToggleOverlay,
+            HotkeyAction::Say,
+            HotkeyAction::Assist,
+            HotkeyAction::Ask,
+            HotkeyAction::Recap,
+            HotkeyAction::Code,
+            HotkeyAction::ToggleTier,
+            HotkeyAction::ToggleListening,
+            HotkeyAction::ToggleClickThrough,
+            HotkeyAction::Cancel,
+            HotkeyAction::MoveLeft,
+            HotkeyAction::MoveRight,
+            HotkeyAction::MoveUp,
+            HotkeyAction::MoveDown,
+        ] {
+            assert!(bound.contains(&a), "{a:?} has no binding");
+        }
+        let find = |accel: &str| b.iter().find(|(a, _)| a == accel).map(|(_, b)| b.action);
+        assert_eq!(find("Ctrl+Enter"), Some(HotkeyAction::Say));
+        assert_eq!(find("Ctrl+Shift+X"), Some(HotkeyAction::Cancel));
     }
 
     #[test]
@@ -151,14 +207,5 @@ mod tests {
         let nudge = find("Ctrl+Shift+Down").unwrap();
         assert_eq!(nudge.action, HotkeyAction::MoveDown);
         assert_eq!(nudge.step_px, Some(10.0));
-    }
-
-    #[test]
-    fn no_ai_hotkeys_registered_yet() {
-        let b = bindings(&Hotkeys::default());
-        assert!(b.iter().all(|(_, b)| !matches!(
-            b.action,
-            HotkeyAction::Say | HotkeyAction::Assist | HotkeyAction::Recap | HotkeyAction::Code
-        )));
     }
 }
