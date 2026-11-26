@@ -5,12 +5,21 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-rust-version.workspace = true
+# rusqlite >= 0.41 (bundled SQLite 3.54, RUSTSEC-2026-0459) needs Rust 1.89.
+rust-version = "1.89"
 publish = false
 
 [dependencies]
 veilr-contract.workspace = true
 anyhow.workspace = true
+clap = { version = "4.6.10", features = ["derive"] }
+rpassword = "7.5.5"
+zeroize = "1.9.2"
+tokio = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde_json.workspace = true
+veilr-store = { path = "../veilr-store" }
 
 [lints]
 workspace = true
