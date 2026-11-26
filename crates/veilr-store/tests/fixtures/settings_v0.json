@@ -1,0 +1,13 @@
+{
+  "fastProvider": "groq",
+  "fastModel": "llama-3.1-8b-instant",
+  "smartProvider": "opencode_go",
+  "smartModel": "go-smart-model",
+  "sttEngine": "deepgram",
+  "providers": [
+    { "id": "groq", "kind": "openai_compat", "name": "Groq", "baseUrl": "https://api.groq.com/openai/v1" }
+  ],
+  "overlay": { "opacity": 85, "layout": "compact" },
+  "hotkeys": { "say": "Ctrl+Enter" },
+  "onboardingComplete": true
+}
