@@ -24,7 +24,7 @@ async fn requests_go_through_the_configured_proxy() {
         .await;
     let c = build_client(&HttpOptions {
         proxy: Some(proxy.uri()),
-        no_proxy: None,
+        ..HttpOptions::default()
     })
     .unwrap();
     let body = c

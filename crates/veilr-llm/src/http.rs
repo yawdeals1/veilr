@@ -29,12 +29,20 @@ pub struct HttpOptions {
     pub proxy: Option<String>,
     /// Hosts that bypass the proxy, comma separated (`NO_PROXY` syntax).
     pub no_proxy: Option<String>,
+    /// Connect timeout; `None` = [`CONNECT_TIMEOUT`] (LLM-007).
+    pub connect_timeout: Option<Duration>,
 }
 
 impl HttpOptions {
     /// Options taken from `HTTPS_PROXY` / `https_proxy` / `ALL_PROXY` and `NO_PROXY`.
     pub fn from_env() -> Self {
         proxy_from_env(|k| std::env::var(k).ok())
+    }
+
+    /// Takes the connect timeout from the user's settings (LLM-007).
+    pub fn with_timeouts(mut self, t: &veilr_contract::TimeoutSettings) -> Self {
+        self.connect_timeout = Some(Duration::from_secs(u64::from(t.connect_sec.max(1))));
+        self
     }
 }
 
@@ -51,6 +59,7 @@ pub fn proxy_from_env(get: impl Fn(&str) -> Option<String>) -> HttpOptions {
     HttpOptions {
         proxy: first(&["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]),
         no_proxy: first(&["NO_PROXY", "no_proxy"]),
+        connect_timeout: None,
     }
 }
 
@@ -71,7 +80,7 @@ pub fn build_client(opts: &HttpOptions) -> Result<reqwest::Client, LlmError> {
     ensure_crypto_provider();
     let mut b = reqwest::Client::builder()
         .user_agent(USER_AGENT)
-        .connect_timeout(CONNECT_TIMEOUT)
+        .connect_timeout(opts.connect_timeout.unwrap_or(CONNECT_TIMEOUT))
         .tls_backend_rustls();
     if let Some(proxy) = &opts.proxy {
         let p = reqwest::Proxy::all(proxy)
@@ -105,6 +114,14 @@ mod tests {
 
         let none = proxy_from_env(|_| None);
         assert_eq!(none, HttpOptions::default());
+        let t = veilr_contract::TimeoutSettings {
+            connect_sec: 4,
+            ..Default::default()
+        };
+        assert_eq!(
+            HttpOptions::default().with_timeouts(&t).connect_timeout,
+            Some(Duration::from_secs(4))
+        );
     }
 
     #[test]
@@ -116,7 +133,7 @@ mod tests {
     fn invalid_proxy_is_a_config_error() {
         let r = build_client(&HttpOptions {
             proxy: Some("::not a url::".into()),
-            no_proxy: None,
+            ..HttpOptions::default()
         });
         assert!(matches!(r, Err(LlmError::Config(_))));
     }
