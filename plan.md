@@ -263,7 +263,7 @@ Size key: S = under half a day of agent work, M = about a day, L = several days.
 
 ### A1. Overlay spike and app shell (PRD M0, part 1)
 
-Exit: overlay is **not visible** in OBS (Display Capture and Window Capture) and Windows Snipping Tool; click-through and hotkeys work while hidden; tray works.
+Exit: overlay is **not visible** in Windows Snipping Tool; click-through and hotkeys work while hidden; tray works.
 
 | ID | Task | SRS refs | Size |
 |---|---|---|---|
@@ -276,7 +276,7 @@ Exit: overlay is **not visible** in OBS (Display Capture and Window Capture) and
 | A1-07 | Tray icon: Show/Hide, Start/End session, Settings, Library, Quit (session items call `SessionService` mock). | OVL-011 | S |
 | A1-08 | Global hotkeys: register every PRD §7.2 default from `Settings` (via `SettingsService`), dispatch in Core, emit `hotkey://action`. AI hotkeys call `Assistant` mock. Not-configured path shows the setup prompt. | HKY-001, HKY-003, HKY-004 | M |
 | A1-09 | Spike `xcap` vs `windows-capture` (1080p timing, 2-monitor test); write `docs/decisions/screen-capture.md`. | SRS-B2 | S |
-| A1-10 | Start `docs/testing/capture-matrix.md` with OBS and Snipping Tool results. | §10.1 manual | S |
+| A1-10 | Start `docs/testing/capture-matrix.md` with Snipping Tool results. | §10.1 manual | S |
 
 ### A2. Audio capture (PRD M0, part 2)
 
@@ -338,7 +338,7 @@ Exit: tagged build produces an NSIS installer under 25 MB plus checksums on GitH
 | A5-05 | Perf harness: tracing spans + script for PER-001, 002, 006, 007, 008, 009 on reference hardware. | §7.1 | M |
 | A5-06 | Launch-at-startup toggle (off by default). | F-PR-06 (P2) | S |
 | A5-07 | SignPath Foundation application; README SmartScreen section draft in `docs/install.md`. | BLD-005, PRD-5 | S |
-| A5-08 | Fill out the capture matrix: OBS, Snipping Tool, Teams, Meet (Chrome), Zoom (each capture mode), Discord. | §10.2 item 2 | M |
+| A5-08 | Fill out the capture matrix: Snipping Tool, Teams, Meet (Chrome), Zoom (each capture mode), Discord. | §10.2 item 2 | M |
 
 ---
 
