@@ -6,7 +6,8 @@
 //!   file to the v1 schema of SRS §6.2 (including FTS5 tables and their sync triggers).
 //! - [`writer::DbWriter`] is the single writer: one thread owns the read-write
 //!   connection and commits transcript segments in batches within 2 s (TRN-002).
-//! - [`settings::SqliteSettingsService`] implements the contract's `SettingsService`.
+//! - [`settings::SqliteSettingsService`] and [`secrets::KeyringSecretsService`] implement
+//!   the contract's `SettingsService` and `SecretsService`.
 //! - [`fts`] runs full-text searches.
 //!
 //! [`Store::open`] wires the database part together for an app data directory.
@@ -16,6 +17,7 @@ pub mod db;
 pub mod error;
 pub mod fts;
 pub mod migrations;
+pub mod secrets;
 pub mod segments;
 pub mod settings;
 pub mod writer;
@@ -27,6 +29,7 @@ use rusqlite::Connection;
 use veilr_contract::EventSink;
 
 pub use error::{Result, StoreError};
+pub use secrets::KeyringSecretsService;
 pub use settings::SqliteSettingsService;
 pub use writer::{DbWriter, WriterConfig};
 
