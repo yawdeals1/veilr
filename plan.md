@@ -31,6 +31,8 @@ That is possible because of three rules:
 
 Only **Phase 0** (before the fork) and **J** (the join) touch both sides. Everything in between runs in parallel.
 
+Each track has its own coordinator board, generated from the same task list as the GitHub issues: [`board/track-a.md`](board/track-a.md) and [`board/track-b.md`](board/track-b.md). Every task ID (for example `A2-02`) is one GitHub issue, labelled `track-a` or `track-b`, under a milestone with the same ID.
+
 ### 1.1 The split in one sentence
 
 - **Track A (Native & Shell)** owns anything that touches Windows or the Tauri runtime: the app shell, overlay window, capture exclusion, hotkeys, tray, audio capture, VAD, local whisper, screen capture, the overlay UI, all Tauri commands, packaging and release.

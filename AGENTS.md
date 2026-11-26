@@ -29,7 +29,7 @@ Check with `git branch --show-current`.
 
 ## Step 2: pick the next task
 
-1. Open `plan.md`, go to your track's section.
+1. Open your track's board (`board/track-a.md` or `board/track-b.md`); each task links to its GitHub issue. `plan.md` has the same tasks plus context.
 2. Find the first milestone whose box in `plan.md` §10 is unchecked.
 3. Do its tasks in order, unless the human names a specific task ID.
 4. When all of a milestone's exit criteria pass, tick its box in `plan.md` §10. Don't edit any other part of `plan.md` without asking.

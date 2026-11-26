@@ -43,16 +43,16 @@ Total: 5 milestones, 44 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **A1-01** Window configuration for overlay, settings, library, onboarding | S | OVL-001, OVL-006, SRS §5.1 |
-| — | **A1-02** Capture exclusion with WDA_EXCLUDEFROMCAPTURE and fallback | M | OVL-002, OVL-003, SRS-B3, SRS A.1 |
-| — | **A1-03** No-activate overlay (WS_EX_NOACTIVATE) | S | OVL-005 |
-| — | **A1-04** Click-through mode | S | OVL-004, F-OV-03 |
-| — | **A1-05** Move overlay by hotkey | S | OVL-007 |
-| — | **A1-06** Single instance | S | OVL-012 |
-| — | **A1-07** System tray menu | S | OVL-011 |
-| — | **A1-08** Global hotkeys with default bindings | M | HKY-001, HKY-003, HKY-004 |
-| — | **A1-09** Spike: xcap vs windows-capture | S | SRS-B2 |
-| — | **A1-10** Start the capture matrix | S | SRS §10.1 manual |
+| [#1](https://github.com/yawdeals1/veilr/issues/1) | **A1-01** Window configuration for overlay, settings, library, onboarding | S | OVL-001, OVL-006, SRS §5.1 |
+| [#2](https://github.com/yawdeals1/veilr/issues/2) | **A1-02** Capture exclusion with WDA_EXCLUDEFROMCAPTURE and fallback | M | OVL-002, OVL-003, SRS-B3, SRS A.1 |
+| [#3](https://github.com/yawdeals1/veilr/issues/3) | **A1-03** No-activate overlay (WS_EX_NOACTIVATE) | S | OVL-005 |
+| [#4](https://github.com/yawdeals1/veilr/issues/4) | **A1-04** Click-through mode | S | OVL-004, F-OV-03 |
+| [#5](https://github.com/yawdeals1/veilr/issues/5) | **A1-05** Move overlay by hotkey | S | OVL-007 |
+| [#6](https://github.com/yawdeals1/veilr/issues/6) | **A1-06** Single instance | S | OVL-012 |
+| [#7](https://github.com/yawdeals1/veilr/issues/7) | **A1-07** System tray menu | S | OVL-011 |
+| [#8](https://github.com/yawdeals1/veilr/issues/8) | **A1-08** Global hotkeys with default bindings | M | HKY-001, HKY-003, HKY-004 |
+| [#9](https://github.com/yawdeals1/veilr/issues/9) | **A1-09** Spike: xcap vs windows-capture | S | SRS-B2 |
+| [#10](https://github.com/yawdeals1/veilr/issues/10) | **A1-10** Start the capture matrix | S | SRS §10.1 manual |
 
 - [ ] **A1-01 Window configuration for overlay, settings, library, onboarding**
   - What: Configure the overlay window (transparent, no decorations, always on top, skip taskbar, no shadow, 420x560, min 320x200) and the settings, library and onboarding windows. Closing the overlay hides it instead of destroying it.
@@ -91,14 +91,14 @@ Total: 5 milestones, 44 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **A2-01** Microphone capture into lock-free ring buffer | M | AUD-001, AUD-004 |
-| — | **A2-02** WASAPI loopback capture with silence gap-fill | M | AUD-002, SRS A.2 |
-| — | **A2-03** Downmix and resample to 16 kHz mono f32 | S | AUD-003 |
-| — | **A2-04** Per-channel RMS level events at 10 Hz | S | AUD-006 |
-| — | **A2-05** Device listing, selection and per-channel enable | S | AUD-008, F-AU-07 |
-| — | **A2-06** Default-device change and device loss recovery | M | AUD-005, REL-002 |
-| — | **A2-07** Pause and resume listening | S | AUD-007, F-AU-08 |
-| — | **A2-08** Dev-only WAV dump feature | S | AUD-009 |
+| [#11](https://github.com/yawdeals1/veilr/issues/11) | **A2-01** Microphone capture into lock-free ring buffer | M | AUD-001, AUD-004 |
+| [#12](https://github.com/yawdeals1/veilr/issues/12) | **A2-02** WASAPI loopback capture with silence gap-fill | M | AUD-002, SRS A.2 |
+| [#13](https://github.com/yawdeals1/veilr/issues/13) | **A2-03** Downmix and resample to 16 kHz mono f32 | S | AUD-003 |
+| [#14](https://github.com/yawdeals1/veilr/issues/14) | **A2-04** Per-channel RMS level events at 10 Hz | S | AUD-006 |
+| [#15](https://github.com/yawdeals1/veilr/issues/15) | **A2-05** Device listing, selection and per-channel enable | S | AUD-008, F-AU-07 |
+| [#16](https://github.com/yawdeals1/veilr/issues/16) | **A2-06** Default-device change and device loss recovery | M | AUD-005, REL-002 |
+| [#17](https://github.com/yawdeals1/veilr/issues/17) | **A2-07** Pause and resume listening | S | AUD-007, F-AU-08 |
+| [#18](https://github.com/yawdeals1/veilr/issues/18) | **A2-08** Dev-only WAV dump feature | S | AUD-009 |
 
 - [ ] **A2-01 Microphone capture into lock-free ring buffer**
   - What: In `veilr-audio`, capture the selected mic (default: Windows default communications device) with `cpal` WASAPI shared mode. The callback pushes into a `ringbuf` holding at least 2 s and never allocates, locks, logs or blocks.
@@ -131,12 +131,12 @@ Total: 5 milestones, 44 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **A3-01** Spike: Silero vs WebRTC VAD | S | SRS-B1 |
-| — | **A3-02** Voice activity detection per channel | M | VAD-001, VAD-002, VAD-003, F-AU-09 |
-| — | **A3-03** Local whisper engine (whisper-rs) | M | STT-001, BLD-002 |
-| — | **A3-04** Whisper model manager and downloads | M | STT-002, STT-003, SEC-006, LIC-003, F-AU-10 |
-| — | **A3-05** Audio-to-transcript pipeline and STT engine registry | M | STT-007, STT-008, TRN-003 |
-| — | **A3-06** Whisper fixture tests | S | SRS §10.1 STT |
+| [#19](https://github.com/yawdeals1/veilr/issues/19) | **A3-01** Spike: Silero vs WebRTC VAD | S | SRS-B1 |
+| [#20](https://github.com/yawdeals1/veilr/issues/20) | **A3-02** Voice activity detection per channel | M | VAD-001, VAD-002, VAD-003, F-AU-09 |
+| [#21](https://github.com/yawdeals1/veilr/issues/21) | **A3-03** Local whisper engine (whisper-rs) | M | STT-001, BLD-002 |
+| [#22](https://github.com/yawdeals1/veilr/issues/22) | **A3-04** Whisper model manager and downloads | M | STT-002, STT-003, SEC-006, LIC-003, F-AU-10 |
+| [#23](https://github.com/yawdeals1/veilr/issues/23) | **A3-05** Audio-to-transcript pipeline and STT engine registry | M | STT-007, STT-008, TRN-003 |
+| [#24](https://github.com/yawdeals1/veilr/issues/24) | **A3-06** Whisper fixture tests | S | SRS §10.1 STT |
 
 - [ ] **A3-01 Spike: Silero vs WebRTC VAD**
   - What: Compare accuracy on a fixture, CPU use, binary size and license. Default pick is Silero if license is OK and CPU stays under 3%. Record in `docs/decisions/vad.md`.
@@ -163,18 +163,18 @@ Total: 5 milestones, 44 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **A4-01** Overlay layout and header states | M | USA-004, PRD §7.1, PRD §7.4 |
-| — | **A4-02** Streaming Markdown renderer | M | F-AI-05, PER-009, SEC-005, SRS A.4 |
-| — | **A4-03** Response chrome: mode, tier, model, copy, retry, cancel | S | MOD-007, F-AI-07, F-AI-08 |
-| — | **A4-04** Transcript view | S | STT-008, F-AU-03 |
-| — | **A4-05** Ask flow and follow-up input | S | MOD-003, MOD-006 |
-| — | **A4-06** Screen capture crate (ScreenSource) | M | SCR-001, SCR-002, SCR-003, SCR-004, SCR-005, PER-008 |
-| — | **A4-07** Capture test tool | S | OVL-010, F-OV-07 |
-| — | **A4-08** All Tauri commands and IPC adapters | M | LLM-003, SRS §5.2 |
-| — | **A4-09** Per-window capabilities and CSP | S | SEC-001, SEC-002 |
-| — | **A4-10** Hotkey rebinding backend | S | HKY-002, F-PR-05 |
-| — | **A4-11** Per-monitor persistence, opacity and font size | S | OVL-008, OVL-009, USA-003, F-OV-05, F-OV-06 |
-| — | **A4-12** Light and dark theme for overlay | S | F-OV-08 (P2) |
+| [#25](https://github.com/yawdeals1/veilr/issues/25) | **A4-01** Overlay layout and header states | M | USA-004, PRD §7.1, PRD §7.4 |
+| [#26](https://github.com/yawdeals1/veilr/issues/26) | **A4-02** Streaming Markdown renderer | M | F-AI-05, PER-009, SEC-005, SRS A.4 |
+| [#27](https://github.com/yawdeals1/veilr/issues/27) | **A4-03** Response chrome: mode, tier, model, copy, retry, cancel | S | MOD-007, F-AI-07, F-AI-08 |
+| [#28](https://github.com/yawdeals1/veilr/issues/28) | **A4-04** Transcript view | S | STT-008, F-AU-03 |
+| [#29](https://github.com/yawdeals1/veilr/issues/29) | **A4-05** Ask flow and follow-up input | S | MOD-003, MOD-006 |
+| [#30](https://github.com/yawdeals1/veilr/issues/30) | **A4-06** Screen capture crate (ScreenSource) | M | SCR-001, SCR-002, SCR-003, SCR-004, SCR-005, PER-008 |
+| [#31](https://github.com/yawdeals1/veilr/issues/31) | **A4-07** Capture test tool | S | OVL-010, F-OV-07 |
+| [#32](https://github.com/yawdeals1/veilr/issues/32) | **A4-08** All Tauri commands and IPC adapters | M | LLM-003, SRS §5.2 |
+| [#33](https://github.com/yawdeals1/veilr/issues/33) | **A4-09** Per-window capabilities and CSP | S | SEC-001, SEC-002 |
+| [#34](https://github.com/yawdeals1/veilr/issues/34) | **A4-10** Hotkey rebinding backend | S | HKY-002, F-PR-05 |
+| [#35](https://github.com/yawdeals1/veilr/issues/35) | **A4-11** Per-monitor persistence, opacity and font size | S | OVL-008, OVL-009, USA-003, F-OV-05, F-OV-06 |
+| [#36](https://github.com/yawdeals1/veilr/issues/36) | **A4-12** Light and dark theme for overlay | S | F-OV-08 (P2) |
 
 - [ ] **A4-01 Overlay layout and header states**
   - What: Header (listening per channel, session, tier, click-through, Go usage badge slot), response area, collapsible transcript, action bar, Ask input. Compact and expanded layouts.
@@ -219,14 +219,14 @@ Total: 5 milestones, 44 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **A5-01** NSIS installer and size check | S | BLD-001, BLD-006 |
-| — | **A5-02** Release workflow | S | BLD-004 |
-| — | **A5-03** Logging and panic hook | S | SET-003, REL-004, SRS §6.1 |
-| — | **A5-04** E2E tests with tauri-driver | M | SRS §10.1 E2E |
-| — | **A5-05** Performance harness | M | PER-001, PER-002, PER-006, PER-007, PER-008, PER-009 |
-| — | **A5-06** Launch at Windows startup | S | F-PR-06 (P2) |
-| — | **A5-07** Code signing application and SmartScreen docs | S | BLD-005 |
-| — | **A5-08** Complete the capture matrix | M | SRS §10.2 item 2 |
+| [#37](https://github.com/yawdeals1/veilr/issues/37) | **A5-01** NSIS installer and size check | S | BLD-001, BLD-006 |
+| [#38](https://github.com/yawdeals1/veilr/issues/38) | **A5-02** Release workflow | S | BLD-004 |
+| [#39](https://github.com/yawdeals1/veilr/issues/39) | **A5-03** Logging and panic hook | S | SET-003, REL-004, SRS §6.1 |
+| [#40](https://github.com/yawdeals1/veilr/issues/40) | **A5-04** E2E tests with tauri-driver | M | SRS §10.1 E2E |
+| [#41](https://github.com/yawdeals1/veilr/issues/41) | **A5-05** Performance harness | M | PER-001, PER-002, PER-006, PER-007, PER-008, PER-009 |
+| [#42](https://github.com/yawdeals1/veilr/issues/42) | **A5-06** Launch at Windows startup | S | F-PR-06 (P2) |
+| [#43](https://github.com/yawdeals1/veilr/issues/43) | **A5-07** Code signing application and SmartScreen docs | S | BLD-005 |
+| [#44](https://github.com/yawdeals1/veilr/issues/44) | **A5-08** Complete the capture matrix | M | SRS §10.2 item 2 |
 
 - [ ] **A5-01 NSIS installer and size check**
   - What: Installer config, WebView2 bootstrapper, icons, app id `com.veilr.app`. CI fails if the installer is over 25 MB.

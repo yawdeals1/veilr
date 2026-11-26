@@ -45,11 +45,11 @@ Total: 6 milestones, 49 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **B1-01** SQLite schema, migrations and FTS | M | SRS §6.2 |
-| — | **B1-02** Single DB writer task with batching | M | TRN-002, REL-001, SRS §8 |
-| — | **B1-03** SettingsService implementation | S | SET-001 |
-| — | **B1-04** SecretsService with Windows Credential Manager | S | SET-002, CON-07 |
-| — | **B1-05** veilr-dev CLI skeleton | S | dev tooling |
+| [#45](https://github.com/yawdeals1/veilr/issues/45) | **B1-01** SQLite schema, migrations and FTS | M | SRS §6.2 |
+| [#46](https://github.com/yawdeals1/veilr/issues/46) | **B1-02** Single DB writer task with batching | M | TRN-002, REL-001, SRS §8 |
+| [#47](https://github.com/yawdeals1/veilr/issues/47) | **B1-03** SettingsService implementation | S | SET-001 |
+| [#48](https://github.com/yawdeals1/veilr/issues/48) | **B1-04** SecretsService with Windows Credential Manager | S | SET-002, CON-07 |
+| [#49](https://github.com/yawdeals1/veilr/issues/49) | **B1-05** veilr-dev CLI skeleton | S | dev tooling |
 
 - [ ] **B1-01 SQLite schema, migrations and FTS**
   - What: In `veilr-store`: `rusqlite` (bundled), WAL, foreign keys, migration runner with `schema_migrations`, v1 schema from SRS §6.2 including FTS5 tables and sync triggers.
@@ -73,16 +73,16 @@ Total: 6 milestones, 49 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **B2-01** LlmProvider trait and HTTP client | S | LLM-002, SRS §5.4 |
-| — | **B2-02** SSE parser | S | LLM-002 |
-| — | **B2-03** OpenAI-compatible adapter and provider presets | M | LLM-001, MNT-001, SEC-007 |
-| — | **B2-04** Anthropic adapter | M | LLM-001 |
-| — | **B2-05** Gemini adapter | M | LLM-001 |
-| — | **B2-06** Azure AI Foundry adapter | S | LLM-001 |
-| — | **B2-07** Error mapping, timeouts and retry | M | LLM-007, LLM-008, LLM-009 |
-| — | **B2-08** Cancellation within 200 ms | S | LLM-004 |
-| — | **B2-09** Test connection, model list and ProviderService | S | LLM-011, F-PR-03, F-PR-04 |
-| — | **B2-10** Provider contract tests and docs | M | SRS §10.1 |
+| [#50](https://github.com/yawdeals1/veilr/issues/50) | **B2-01** LlmProvider trait and HTTP client | S | LLM-002, SRS §5.4 |
+| [#51](https://github.com/yawdeals1/veilr/issues/51) | **B2-02** SSE parser | S | LLM-002 |
+| [#52](https://github.com/yawdeals1/veilr/issues/52) | **B2-03** OpenAI-compatible adapter and provider presets | M | LLM-001, MNT-001, SEC-007 |
+| [#53](https://github.com/yawdeals1/veilr/issues/53) | **B2-04** Anthropic adapter | M | LLM-001 |
+| [#54](https://github.com/yawdeals1/veilr/issues/54) | **B2-05** Gemini adapter | M | LLM-001 |
+| [#55](https://github.com/yawdeals1/veilr/issues/55) | **B2-06** Azure AI Foundry adapter | S | LLM-001 |
+| [#56](https://github.com/yawdeals1/veilr/issues/56) | **B2-07** Error mapping, timeouts and retry | M | LLM-007, LLM-008, LLM-009 |
+| [#57](https://github.com/yawdeals1/veilr/issues/57) | **B2-08** Cancellation within 200 ms | S | LLM-004 |
+| [#58](https://github.com/yawdeals1/veilr/issues/58) | **B2-09** Test connection, model list and ProviderService | S | LLM-011, F-PR-03, F-PR-04 |
+| [#59](https://github.com/yawdeals1/veilr/issues/59) | **B2-10** Provider contract tests and docs | M | SRS §10.1 |
 
 - [ ] **B2-01 LlmProvider trait and HTTP client**
   - What: In `veilr-llm`: the `LlmProvider` trait (SRS §4.10.1), `ChatRequest`/`ChatMessage`/`ChatDelta`, `reqwest` with rustls + OS certificate store, `HTTPS_PROXY` support.
@@ -121,16 +121,16 @@ Total: 6 milestones, 49 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **B3-01** OpenCode Go adapter | M | OCG-001, OCG-002, OCG-004, OCG-005, OCG-012, F-PR-08 |
-| — | **B3-02** OpenCode Go model list | S | OCG-003, OCG-011 |
-| — | **B3-03** OpenCode Go usage and 90% warning | S | OCG-006, OCG-007, F-PR-09, SRS-B6 |
-| — | **B3-04** Go limit fallback | S | OCG-008 |
-| — | **B3-05** Go vision flag and vision check | S | OCG-009 |
-| — | **B3-06** Deepgram live streaming STT | M | STT-004, F-AU-05 |
-| — | **B3-07** OpenAI transcription STT | S | STT-005, F-AU-05 |
-| — | **B3-08** Groq and Gemini STT | S | STT-006, F-AU-06 |
-| — | **B3-09** Cloud STT backoff and switch-to-local | S | STT-009, STT-010 |
-| — | **B3-10** veilr-dev stt command | S | dev tooling |
+| [#60](https://github.com/yawdeals1/veilr/issues/60) | **B3-01** OpenCode Go adapter | M | OCG-001, OCG-002, OCG-004, OCG-005, OCG-012, F-PR-08 |
+| [#61](https://github.com/yawdeals1/veilr/issues/61) | **B3-02** OpenCode Go model list | S | OCG-003, OCG-011 |
+| [#62](https://github.com/yawdeals1/veilr/issues/62) | **B3-03** OpenCode Go usage and 90% warning | S | OCG-006, OCG-007, F-PR-09, SRS-B6 |
+| [#63](https://github.com/yawdeals1/veilr/issues/63) | **B3-04** Go limit fallback | S | OCG-008 |
+| [#64](https://github.com/yawdeals1/veilr/issues/64) | **B3-05** Go vision flag and vision check | S | OCG-009 |
+| [#65](https://github.com/yawdeals1/veilr/issues/65) | **B3-06** Deepgram live streaming STT | M | STT-004, F-AU-05 |
+| [#66](https://github.com/yawdeals1/veilr/issues/66) | **B3-07** OpenAI transcription STT | S | STT-005, F-AU-05 |
+| [#67](https://github.com/yawdeals1/veilr/issues/67) | **B3-08** Groq and Gemini STT | S | STT-006, F-AU-06 |
+| [#68](https://github.com/yawdeals1/veilr/issues/68) | **B3-09** Cloud STT backoff and switch-to-local | S | STT-009, STT-010 |
+| [#69](https://github.com/yawdeals1/veilr/issues/69) | **B3-10** veilr-dev stt command | S | dev tooling |
 
 - [ ] **B3-01 OpenCode Go adapter**
   - What: `opencode_go.rs` wraps `openai_compat`: base URL and paths as constants, Bearer auth, Veilr `User-Agent`, `x-opencode-session` (thread id, else session id, else per-launch UUID).
@@ -169,15 +169,15 @@ Total: 6 milestones, 49 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **B4-01** Transcript store and TranscriptSink | M | TRN-001, TRN-004, REL-005 |
-| — | **B4-02** Echo detection | S | STT-011 |
-| — | **B4-03** Prompt templates with snapshots | M | CTX-006, CTX-007 |
-| — | **B4-04** Context builder and token budgets | M | CTX-001, CTX-002, CTX-003, CTX-005, PER-003 |
-| — | **B4-05** Personal context: profile, résumé and reference docs | M | PCX-001, PCX-002, PCX-003, PCX-008, F-PC-01..03 |
-| — | **B4-06** Chunking and BM25 relevance | S | PCX-004, PCX-005, PCX-006, PCX-007, F-PC-04, F-PC-05 |
-| — | **B4-07** Assistant service (all modes) | L | MOD-001..006, CTX-008, LLM-005, LLM-006, LLM-010, HKY-004 |
-| — | **B4-08** Say guard when no 'Them' speech | S | MOD-001 |
-| — | **B4-09** veilr-dev run <mode> | S | dev tooling |
+| [#70](https://github.com/yawdeals1/veilr/issues/70) | **B4-01** Transcript store and TranscriptSink | M | TRN-001, TRN-004, REL-005 |
+| [#71](https://github.com/yawdeals1/veilr/issues/71) | **B4-02** Echo detection | S | STT-011 |
+| [#72](https://github.com/yawdeals1/veilr/issues/72) | **B4-03** Prompt templates with snapshots | M | CTX-006, CTX-007 |
+| [#73](https://github.com/yawdeals1/veilr/issues/73) | **B4-04** Context builder and token budgets | M | CTX-001, CTX-002, CTX-003, CTX-005, PER-003 |
+| [#74](https://github.com/yawdeals1/veilr/issues/74) | **B4-05** Personal context: profile, résumé and reference docs | M | PCX-001, PCX-002, PCX-003, PCX-008, F-PC-01..03 |
+| [#75](https://github.com/yawdeals1/veilr/issues/75) | **B4-06** Chunking and BM25 relevance | S | PCX-004, PCX-005, PCX-006, PCX-007, F-PC-04, F-PC-05 |
+| [#76](https://github.com/yawdeals1/veilr/issues/76) | **B4-07** Assistant service (all modes) | L | MOD-001..006, CTX-008, LLM-005, LLM-006, LLM-010, HKY-004 |
+| [#77](https://github.com/yawdeals1/veilr/issues/77) | **B4-08** Say guard when no 'Them' speech | S | MOD-001 |
+| [#78](https://github.com/yawdeals1/veilr/issues/78) | **B4-09** veilr-dev run <mode> | S | dev tooling |
 
 - [ ] **B4-01 Transcript store and TranscriptSink**
   - What: In-memory segment list with windowed reads (last N s, last N segments, full) and token cap; `TranscriptSink` impl that persists finals via the DB writer; in-memory window capped for long sessions.
@@ -213,12 +213,12 @@ Total: 6 milestones, 49 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **B5-01** SessionService: lifecycle and heartbeat | M | SES-001, SES-002, SES-006, F-MM-01 |
-| — | **B5-02** Crash recovery | M | SES-003, F-MM-03, SRS §10.2 item 3 |
-| — | **B5-03** Rolling summaries for long sessions | M | CTX-004 |
-| — | **B5-04** End-of-session notes | S | SES-004, SES-006, F-MM-04 |
-| — | **B5-05** Session list, search, rename, delete, export | S | SES-005, SES-007, F-MM-05, F-MM-06 |
-| — | **B5-06** Retention and delete all data | S | SES-008, SES-009, F-MM-07 |
+| [#79](https://github.com/yawdeals1/veilr/issues/79) | **B5-01** SessionService: lifecycle and heartbeat | M | SES-001, SES-002, SES-006, F-MM-01 |
+| [#80](https://github.com/yawdeals1/veilr/issues/80) | **B5-02** Crash recovery | M | SES-003, F-MM-03, SRS §10.2 item 3 |
+| [#81](https://github.com/yawdeals1/veilr/issues/81) | **B5-03** Rolling summaries for long sessions | M | CTX-004 |
+| [#82](https://github.com/yawdeals1/veilr/issues/82) | **B5-04** End-of-session notes | S | SES-004, SES-006, F-MM-04 |
+| [#83](https://github.com/yawdeals1/veilr/issues/83) | **B5-05** Session list, search, rename, delete, export | S | SES-005, SES-007, F-MM-05, F-MM-06 |
+| [#84](https://github.com/yawdeals1/veilr/issues/84) | **B5-06** Retention and delete all data | S | SES-008, SES-009, F-MM-07 |
 
 - [ ] **B5-01 SessionService: lifecycle and heartbeat**
   - What: Start/end/active, statuses, heartbeat every 10 s, default title `Session dd Mon yyyy HH:mm`.
@@ -245,15 +245,15 @@ Total: 6 milestones, 49 issues.
 
 | Issue | Task | Size | Requirements |
 |---|---|---|---|
-| — | **B6-01** Settings window shell | S | SET-004 |
-| — | **B6-02** Providers and model tiers UI | M | F-PR-01..04, F-PR-08, F-PR-09, OCG-010, LLM-006 |
-| — | **B6-03** Transcription and audio devices UI | M | F-AU-04..10, LIC-003 |
-| — | **B6-04** Hotkeys editor | S | HKY-002 |
-| — | **B6-05** Remaining settings sections | M | F-PC-*, SES-008, SES-009, F-AI-10 |
-| — | **B6-06** Settings import/export (no keys) | S | SET-005 (P2) |
-| — | **B6-07** Session library window | M | SES-005, F-MM-05, F-MM-06 |
-| — | **B6-08** Onboarding wizard | M | ONB-001, ONB-002, F-ON-01, F-ON-02 |
-| — | **B6-09** Crash recovery prompt | S | SES-003 |
+| [#85](https://github.com/yawdeals1/veilr/issues/85) | **B6-01** Settings window shell | S | SET-004 |
+| [#86](https://github.com/yawdeals1/veilr/issues/86) | **B6-02** Providers and model tiers UI | M | F-PR-01..04, F-PR-08, F-PR-09, OCG-010, LLM-006 |
+| [#87](https://github.com/yawdeals1/veilr/issues/87) | **B6-03** Transcription and audio devices UI | M | F-AU-04..10, LIC-003 |
+| [#88](https://github.com/yawdeals1/veilr/issues/88) | **B6-04** Hotkeys editor | S | HKY-002 |
+| [#89](https://github.com/yawdeals1/veilr/issues/89) | **B6-05** Remaining settings sections | M | F-PC-*, SES-008, SES-009, F-AI-10 |
+| [#90](https://github.com/yawdeals1/veilr/issues/90) | **B6-06** Settings import/export (no keys) | S | SET-005 (P2) |
+| [#91](https://github.com/yawdeals1/veilr/issues/91) | **B6-07** Session library window | M | SES-005, F-MM-05, F-MM-06 |
+| [#92](https://github.com/yawdeals1/veilr/issues/92) | **B6-08** Onboarding wizard | M | ONB-001, ONB-002, F-ON-01, F-ON-02 |
+| [#93](https://github.com/yawdeals1/veilr/issues/93) | **B6-09** Crash recovery prompt | S | SES-003 |
 
 - [ ] **B6-01 Settings window shell**
   - What: Sections: Providers, Models, Transcription, Audio devices, Hotkeys, Personal context, Sessions and privacy, Appearance, Advanced, About.
