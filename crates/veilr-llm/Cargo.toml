@@ -5,7 +5,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-rust-version.workspace = true
+# veilr-store (rusqlite >= 0.41) needs Rust 1.89.
+rust-version = "1.89"
 publish = false
 
 [dependencies]
@@ -34,9 +35,12 @@ tokio = { workspace = true, features = ["time", "macros", "rt"] }
 tokio-util.workspace = true
 tracing.workspace = true
 url = "2.5.9"
+veilr-store = { path = "../veilr-store" }
 
 [dev-dependencies]
+veilr-contract = { workspace = true, features = ["mock"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util", "net", "io-util"] }
+tempfile = "3.27.0"
 wiremock = "0.6.5"
 
 [lints]

@@ -132,6 +132,16 @@ impl LlmError {
         let settings = UserAction::OpenSettings {
             section: Some(SettingsSection::Providers),
         };
+        if let Self::InsecureUrl(host) = self {
+            return UserError::new(
+                ErrorCode::NotConfigured,
+                format!(
+                    "{provider_name} uses plain HTTP to {host}, which isn't encrypted. Use an \
+                     https URL, or confirm in Settings that you want to allow it."
+                ),
+            )
+            .with_action(settings);
+        }
         match self.code() {
             ErrorCode::InvalidKey => UserError::new(
                 ErrorCode::InvalidKey,
