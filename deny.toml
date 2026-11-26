@@ -1,0 +1,49 @@
+# cargo-deny configuration. **Frozen (Phase 0).** CON-05 / LIC-002: permissive licenses only.
+
+[graph]
+# Veilr ships on Windows only; ignore Linux/macOS-only dependencies (gtk, webkit2gtk, ...).
+targets = ["x86_64-pc-windows-msvc"]
+all-features = true
+
+[licenses]
+confidence-threshold = 0.9
+# The list covers licenses future dependencies are expected to use.
+unused-allowed-license = "allow"
+allow = [
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "MPL-2.0",
+  "0BSD",
+  "CC0-1.0",
+  "BSL-1.0",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+  "CDLA-Permissive-2.0",
+  "Unlicense",
+]
+# GPL, AGPL and LGPL are never allowed (CON-05): anything not listed above fails.
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[advisories]
+# Only fail on unmaintained crates we depend on directly; Tauri's tree has some
+# transitive ones we can't control.
+unmaintained = "workspace"
+yanked = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Phase 0 baseline. Per-window capabilities arrive in A4-09 (SEC-001).",
+  "windows": ["overlay"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,9 @@
+dist
+coverage
+target
+node_modules
+pnpm-lock.yaml
+src/lib/bindings
+src-tauri/gen
+src-tauri/target
+*.md

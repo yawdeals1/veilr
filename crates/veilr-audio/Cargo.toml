@@ -1,0 +1,15 @@
+[package]
+name = "veilr-audio"
+description = "Mic and loopback capture, ring buffers, resampling and VAD for Veilr."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+veilr-contract.workspace = true
+
+[lints]
+workspace = true

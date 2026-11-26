@@ -1,0 +1,15 @@
+[package]
+name = "veilr-llm"
+description = "LLM provider abstraction, adapters, SSE parsing and OpenCode Go for Veilr."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+veilr-contract.workspace = true
+
+[lints]
+workspace = true

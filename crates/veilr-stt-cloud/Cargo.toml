@@ -1,0 +1,15 @@
+[package]
+name = "veilr-stt-cloud"
+description = "Cloud speech-to-text engines for Veilr: Deepgram, OpenAI, Groq, Gemini."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+veilr-contract.workspace = true
+
+[lints]
+workspace = true

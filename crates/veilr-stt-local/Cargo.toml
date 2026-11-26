@@ -1,0 +1,15 @@
+[package]
+name = "veilr-stt-local"
+description = "Local speech-to-text for Veilr: whisper-rs engine and model manager."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+veilr-contract.workspace = true
+
+[lints]
+workspace = true

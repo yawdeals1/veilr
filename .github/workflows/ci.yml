@@ -1,0 +1,80 @@
+# Frozen (Phase 0). fmt, clippy, tests, cargo-deny, UI lint/tests, JS licenses (BLD-003, MNT-002, LIC-002).
+name: CI
+
+on:
+  push:
+    branches: [main, track-a, track-b]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test, deny)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --workspace
+
+      - name: TS bindings are up to date
+        shell: bash
+        run: |
+          git add -N src/lib/bindings
+          git diff --exit-code -- src/lib/bindings || {
+            echo "::error::src/lib/bindings is stale. Run 'cargo test -p veilr-contract' and commit the result."
+            exit 1
+          }
+
+      - name: cargo deny
+        run: cargo deny check
+
+  ui:
+    name: UI (lint, test, build, licenses)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: JS license check
+        run: pnpm licenses:check
