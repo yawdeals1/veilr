@@ -106,6 +106,14 @@ async fn session_lifecycle_and_recovery() {
     s.rename(started.id, "Standup".into()).await.unwrap();
     let ended = s.end(started.id).await.unwrap();
     assert_eq!(ended.status, SessionStatus::Ended);
+    s.regenerate_notes(started.id).await.unwrap();
+    assert!(s
+        .get(started.id)
+        .await
+        .unwrap()
+        .summary
+        .summary_line
+        .is_some());
     assert_eq!(s.list(Some("stand".into()), 10, 0).await.unwrap().len(), 1);
     assert_eq!(s.get(started.id).await.unwrap().summary.title, "Standup");
     s.delete(started.id).await.unwrap();

@@ -233,4 +233,20 @@ impl SessionService for MockSessionService {
         self.lock()?.clear();
         Ok(())
     }
+
+    async fn regenerate_notes(&self, id: SessionId) -> Result<(), UserError> {
+        let mut s = self.lock()?;
+        let e = s
+            .iter_mut()
+            .find(|e| e.summary.id == id)
+            .ok_or_else(not_found)?;
+        if e.summary.status == SessionStatus::Active {
+            return Err(UserError::new(
+                ErrorCode::Internal,
+                "End the session first; notes are written when it ends.",
+            ));
+        }
+        e.summary.summary_line = Some("Mock notes (regenerated): discussed lorem ipsum.".into());
+        Ok(())
+    }
 }
