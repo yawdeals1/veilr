@@ -140,6 +140,10 @@ pub struct ChatRequest {
     pub max_output_tokens: u32,
     /// Sampling temperature; `None` uses the provider default.
     pub temperature: Option<f32>,
+    /// Stable id for this conversation: the AI thread id for follow-ups, otherwise the
+    /// Veilr session id; `None` outside a session. OpenCode Go sends it as
+    /// `x-opencode-session` (OCG-005); other providers ignore it.
+    pub conversation_id: Option<String>,
 }
 
 impl fmt::Debug for ChatRequest {
@@ -151,6 +155,7 @@ impl fmt::Debug for ChatRequest {
             .field("messages", &self.messages)
             .field("max_output_tokens", &self.max_output_tokens)
             .field("temperature", &self.temperature)
+            .field("conversation_id", &self.conversation_id)
             .finish()
     }
 }

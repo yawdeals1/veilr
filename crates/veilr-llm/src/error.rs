@@ -53,6 +53,15 @@ pub enum LlmError {
     /// The request was cancelled (LLM-004).
     #[error("cancelled")]
     Cancelled,
+    /// The provider refused this client or model, with a message written for the user
+    /// (OpenCode Go free models and missing subscriptions, OCG-011).
+    #[error("{message}")]
+    Restricted {
+        /// Category.
+        code: ErrorCode,
+        /// Plain-English message shown as is.
+        message: String,
+    },
 }
 
 /// Longest provider message we keep.
@@ -118,7 +127,9 @@ impl LlmError {
     /// The user-facing category (LLM-008).
     pub fn code(&self) -> ErrorCode {
         match self {
-            Self::Http { code, .. } | Self::Stream { code, .. } => *code,
+            Self::Http { code, .. } | Self::Stream { code, .. } | Self::Restricted { code, .. } => {
+                *code
+            }
             Self::Refused(_) => ErrorCode::ContentRefused,
             Self::Network(_) => ErrorCode::Network,
             Self::Timeout(_) => ErrorCode::Timeout,
@@ -132,6 +143,16 @@ impl LlmError {
         let settings = UserAction::OpenSettings {
             section: Some(SettingsSection::Providers),
         };
+        if let Self::Restricted { code, message } = self {
+            let section = if *code == ErrorCode::ModelNotFound {
+                SettingsSection::Models
+            } else {
+                SettingsSection::Providers
+            };
+            return UserError::new(*code, message.clone()).with_action(UserAction::OpenSettings {
+                section: Some(section),
+            });
+        }
         if let Self::InsecureUrl(host) = self {
             return UserError::new(
                 ErrorCode::NotConfigured,

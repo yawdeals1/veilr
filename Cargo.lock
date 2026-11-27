@@ -5152,6 +5152,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+ "uuid",
  "veilr-contract",
  "veilr-store",
  "wiremock",
