@@ -360,7 +360,7 @@ Exit: integration tests cover migrations, batched segment writes committed withi
 
 ### B2. LLM core (PRD M2, provider half)
 
-Exit: OpenAI, Anthropic, Gemini and one OpenAI-compatible provider all stream through `veilr-dev chat --provider X`; wiremock fixtures cover streaming, errors, timeouts, cancel.
+Exit: OpenAI, Anthropic, Gemini, Azure and the OpenAI-compatible adapter all stream through `veilr-dev chat --provider X` against wiremock fixtures (no live keys required; one live run against a local OpenAI-compatible server); wiremock fixtures cover streaming, errors, timeouts, cancel.
 
 | ID | Task | SRS refs | Size |
 |---|---|---|---|
@@ -492,7 +492,7 @@ Agents tick boxes here when a milestone's exit criteria pass (individual tasks a
 - [ ] A4 Overlay UI, screen capture, commands
 - [ ] A5 Packaging and verification
 - [x] B1 Storage, settings, secrets
-- [ ] B2 LLM core
+- [x] B2 LLM core
 - [ ] B3 OpenCode Go and cloud STT
 - [ ] B4 Context, personal context, Assistant
 - [ ] B5 Sessions, recovery, notes

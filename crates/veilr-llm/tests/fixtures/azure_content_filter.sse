@@ -1,0 +1,6 @@
+data: {"choices":[{"content_filter_results":{},"delta":{"content":"Sure"},"finish_reason":null,"index":0}],"id":"chatcmpl-az2","object":"chat.completion.chunk"}
+
+data: {"choices":[{"content_filter_results":{"violence":{"filtered":true,"severity":"high"}},"delta":{},"finish_reason":"content_filter","index":0}],"id":"chatcmpl-az2","object":"chat.completion.chunk"}
+
+data: [DONE]
+
