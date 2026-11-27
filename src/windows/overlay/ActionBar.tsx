@@ -65,7 +65,9 @@ export function AskForm({ inputRef, onSubmit, onEscape }: AskFormProps) {
   };
 
   return (
-    <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-1.5">
+    // At least 16rem wide: in a narrow panel the Ask row wraps under the mode buttons
+    // instead of squeezing the input and pushing the toggles out of view.
+    <form onSubmit={submit} className="flex min-w-64 flex-1 items-center gap-1.5">
       <Input
         ref={inputRef}
         aria-label="Ask anything"
@@ -106,7 +108,6 @@ export function ActionBar({ onRun, ...ask }: ActionBarProps) {
           {a.label}
         </Button>
       ))}
-      <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
       <AskForm {...ask} />
     </footer>
   );

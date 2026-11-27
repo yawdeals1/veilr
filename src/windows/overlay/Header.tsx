@@ -141,55 +141,56 @@ export function Header({
   const compact = overlay?.layout === "compact";
   const go = goUsage ? goPercent(goUsage) : null;
   return (
-    <header
-      data-tauri-drag-region
-      className="flex cursor-move flex-wrap items-center gap-x-2 gap-y-1 select-none"
-    >
-      <span data-tauri-drag-region className="text-sm font-semibold">
-        Veilr
-      </span>
-      {listening && <ListeningIndicator state={listening} />}
-      {session ? (
-        <Badge tone="success" title={session.title}>
-          session
-        </Badge>
-      ) : (
-        <Badge title="No session is running. Start one from the tray.">no session</Badge>
-      )}
-      {overlay && <TierIndicator tier={overlay.tier} />}
-      {overlay?.clickThrough && (
-        <Badge tone="warning" title="Clicks pass through the panel. Press Ctrl+Shift+T to turn this off.">
-          click-through
-        </Badge>
-      )}
-      {go !== null && goUsage && (
-        <Badge
-          tone={goUsage.warning ? "warning" : "neutral"}
-          title="OpenCode Go allowance used (highest window)"
-        >
-          Go {go}%
-        </Badge>
-      )}
-      <span data-tauri-drag-region className="min-w-2 flex-1 self-stretch" />
-      {listening && isOpen(listening) && (
-        <Button variant="ghost" size="sm" title="Ctrl+Shift+L" onClick={onToggleListening}>
-          {isListening(listening) ? "Pause" : "Resume"}
-        </Button>
-      )}
-      <IconButton label={compact ? "Expand panel" : "Compact panel"} onClick={onToggleLayout}>
-        {compact ? (
-          <path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3" />
+    <header data-tauri-drag-region className="flex cursor-move items-start gap-2 select-none">
+      {/* Status wraps onto more lines in a narrow panel; the controls stay top right. */}
+      <div data-tauri-drag-region className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1">
+        <span data-tauri-drag-region className="text-sm font-semibold">
+          Veilr
+        </span>
+        {listening && <ListeningIndicator state={listening} />}
+        {session ? (
+          <Badge tone="success" title={session.title}>
+            session
+          </Badge>
         ) : (
-          <path d="M6 3v3H3M10 3v3h3M6 13v-3H3M10 13v-3h3" />
+          <Badge title="No session is running. Start one from the tray.">no session</Badge>
         )}
-      </IconButton>
-      <IconButton label="Session library" onClick={onOpenLibrary}>
-        <path d="M3 3h3v10H3zM7 3h3v10H7zM11 4l2.5-.6 2 9.6-2.4.5z" />
-      </IconButton>
-      <IconButton label="Settings" onClick={onOpenSettings}>
-        <circle cx="8" cy="8" r="2.2" />
-        <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" />
-      </IconButton>
+        {overlay && <TierIndicator tier={overlay.tier} />}
+        {overlay?.clickThrough && (
+          <Badge tone="warning" title="Clicks pass through the panel. Press Ctrl+Shift+T to turn this off.">
+            click-through
+          </Badge>
+        )}
+        {go !== null && goUsage && (
+          <Badge
+            tone={goUsage.warning ? "warning" : "neutral"}
+            title="OpenCode Go allowance used (highest window)"
+          >
+            Go {go}%
+          </Badge>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {listening && isOpen(listening) && (
+          <Button variant="ghost" size="sm" title="Ctrl+Shift+L" onClick={onToggleListening}>
+            {isListening(listening) ? "Pause" : "Resume"}
+          </Button>
+        )}
+        <IconButton label={compact ? "Expand panel" : "Compact panel"} onClick={onToggleLayout}>
+          {compact ? (
+            <path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3" />
+          ) : (
+            <path d="M6 3v3H3M10 3v3h3M6 13v-3H3M10 13v-3h3" />
+          )}
+        </IconButton>
+        <IconButton label="Session library" onClick={onOpenLibrary}>
+          <path d="M3 3h3v10H3zM7 3h3v10H7zM11 4l2.5-.6 2 9.6-2.4.5z" />
+        </IconButton>
+        <IconButton label="Settings" onClick={onOpenSettings}>
+          <circle cx="8" cy="8" r="2.2" />
+          <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" />
+        </IconButton>
+      </div>
     </header>
   );
 }
