@@ -194,13 +194,13 @@ Total: 6 milestones, 49 issues.
 - [x] **B4-05 Personal context: profile, résumé and reference docs**
   - What: Profile (4,000 chars), résumé upload (PDF/DOCX/TXT/MD, 5 MB, text only stored), up to 10 reference docs (10 MB each), clear message when extraction yields under 100 chars. Implement `PersonalService`.
   - Done when: Parsing tests for each format; scanned PDF fixture shows the message.
-- [ ] **B4-06 Chunking and BM25 relevance**
+- [x] **B4-06 Chunking and BM25 relevance**
   - What: 500-token chunks with 50 overlap; BM25 via FTS5 picks top 3; global toggle and per-session override.
   - Done when: Ranking test returns the expected chunk for a query.
-- [ ] **B4-07 Assistant service (all modes)**
+- [x] **B4-07 Assistant service (all modes)**
   - What: Mode → tier (Code defaults to Smart), screenshot via injected `ScreenSource` when needed, vision check with switch/text-only/cancel, one request per panel (new cancels old unless follow-up), threads, record each exchange with tokens and latencies.
   - Done when: Tests with mock provider and mock `ScreenSource` for every mode and the cancel rule.
-- [ ] **B4-08 Say guard when no 'Them' speech**
+- [x] **B4-08 Say guard when no 'Them' speech**
   - What: If the window has no 'Them' speech, say so instead of guessing.
   - Done when: Unit test with a You-only transcript.
 - [ ] **B4-09 veilr-dev run <mode>**
