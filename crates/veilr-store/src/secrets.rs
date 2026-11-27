@@ -3,9 +3,10 @@
 //! Keys are stored with `keyring` under service [`KEYRING_SERVICE`] and account
 //! `<provider_id>`. They never touch SQLite, settings JSON, logs or error messages.
 //!
-//! Reading a key back is deliberately **not** public: [`KeyringSecretsService::read_key`]
-//! is crate-private, so the UI (through the contract trait) can only learn whether a key
-//! is set. Keys read inside Track B are wrapped in [`Zeroizing`] so they are wiped from
+//! Reading a key back is deliberately **not** part of the contract trait:
+//! [`KeyringSecretsService::read_key`] exists only on this concrete type, which only
+//! Track B services hold (the provider service in `veilr-llm`), so the UI (through the
+//! contract trait) can only learn whether a key is set. Keys read inside Track B are wrapped in [`Zeroizing`] so they are wiped from
 //! memory when dropped.
 //!
 //! The Windows-specific backend sits behind the private `KeyBackend` trait (POR-001);
@@ -213,10 +214,11 @@ impl KeyringSecretsService {
         }
     }
 
-    /// Reads a provider's key. **Crate-private** (SET-002): the key never leaves Track B
-    /// through a public API, and is wiped from memory when the returned value drops.
-    #[allow(dead_code)] // First used by the provider adapters (B2).
-    pub(crate) fn read_key(&self, provider_id: &str) -> Result<Option<Zeroizing<String>>> {
+    /// Reads a provider's key (SET-002). Not on the [`SecretsService`] contract trait, so
+    /// the key never reaches the UI; only Track B services that hold this concrete type
+    /// (the LLM provider service) call it, to put the key in a request header. Wiped from
+    /// memory when the returned value drops.
+    pub fn read_key(&self, provider_id: &str) -> Result<Option<Zeroizing<String>>> {
         check_provider_id(provider_id)?;
         self.backend.get(provider_id)
     }
