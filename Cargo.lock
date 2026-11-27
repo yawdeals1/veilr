@@ -5800,6 +5800,7 @@ name = "veilr-dev"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "clap",
  "futures-util",
  "hound",
@@ -5810,6 +5811,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "veilr-context",
  "veilr-contract",
  "veilr-llm",
  "veilr-store",
