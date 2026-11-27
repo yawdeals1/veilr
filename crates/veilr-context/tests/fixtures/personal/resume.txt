@@ -1,0 +1,5 @@
+﻿Alex Example - Senior Backend Engineer
+Experience: 2021 to now, Example Payments. Led the billing platform rewrite in Rust.
+Cut failed payments by 30 percent and moved 2 million accounts with no downtime.
+2017 to 2021, Sample Corp. Built the invoicing service in Go and PostgreSQL.
+Skills: Rust, Go, SQL, distributed systems, incident response.
