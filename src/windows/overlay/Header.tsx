@@ -12,7 +12,7 @@ import { goPercent, isListening, isOpen } from "./labels";
 const DOT: Record<ChannelState, string> = {
   listening: "bg-success",
   paused: "bg-warning",
-  off: "bg-white/25",
+  off: "bg-fg-muted/40",
   disconnected: "bg-danger",
 };
 

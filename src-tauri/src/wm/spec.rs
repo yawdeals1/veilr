@@ -70,7 +70,13 @@ pub fn build(app: &AppHandle, window: AppWindow) -> tauri::Result<WebviewWindow>
         .title(s.title)
         .inner_size(s.size.0, s.size.1)
         .min_inner_size(s.min_size.0, s.min_size.1)
-        .visible(false);
+        .visible(false)
+        // SEC-002: stay on bundled pages; links open in the default browser.
+        .on_navigation(super::links::on_navigation)
+        .on_new_window(|url, _features| {
+            super::links::on_new_window(&url);
+            tauri::webview::NewWindowResponse::Deny
+        });
 
     let builder = if window == AppWindow::Overlay {
         // OVL-001: transparent, frameless, always on top, no taskbar entry, no shadow.

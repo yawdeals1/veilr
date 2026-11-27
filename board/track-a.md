@@ -191,25 +191,25 @@ Total: 5 milestones, 44 issues.
 - [x] **A4-05 Ask flow and follow-up input**
   - What: Ask input with screen/transcript toggles; follow-up input keeps the thread id.
   - Done when: Follow-up request carries the same `thread_id` (checked against the mock).
-- [ ] **A4-06 Screen capture crate (ScreenSource)**
+- [x] **A4-06 Screen capture crate (ScreenSource)**
   - What: In `veilr-screen`, capture the overlay's monitor (or a chosen one), downscale to 1920 px max side, JPEG 85 or PNG for Code, memory only. Implement `ScreenSource`. Queue up to 4 shots for Code.
   - Done when: 1080p capture+encode under 300 ms; overlay absent from captures.
-- [ ] **A4-07 Capture test tool**
+- [x] **A4-07 Capture test tool**
   - What: Render a marker colour in the panel, capture, check the overlay rectangle, return thumbnail and pass/fail.
   - Done when: `capture_test` returns pass on a supported system and fail when exclusion is disabled.
-- [ ] **A4-08 All Tauri commands and IPC adapters**
+- [x] **A4-08 All Tauri commands and IPC adapters**
   - What: Implement every SRS §5.2.1 command as a thin wrapper over `app_state` services. `ResponseSink` over `ipc::Channel<ResponseEvent>`; `EventSink` over `app.emit`.
   - Done when: Every command in SRS §5.2.1 is callable from the UI and returns mock data.
-- [ ] **A4-09 Per-window capabilities and CSP**
+- [x] **A4-09 Per-window capabilities and CSP**
   - What: Grant each window only the commands it needs (overlay cannot call `data_wipe`), CSP blocks remote scripts, external links open in the default browser.
   - Done when: Calling a disallowed command from the overlay fails; remote script blocked.
-- [ ] **A4-10 Hotkey rebinding backend**
+- [x] **A4-10 Hotkey rebinding backend**
   - What: Validate bindings, detect conflicts between Veilr hotkeys, report OS registration failures in plain language, re-register live on settings change.
   - Done when: Rebinding takes effect without restart; conflict and OS errors are reported.
-- [ ] **A4-11 Per-monitor persistence, opacity and font size**
+- [x] **A4-11 Per-monitor persistence, opacity and font size**
   - What: Persist position, size, layout and opacity per monitor (via `SettingsService`), fall back to top-right of primary. Opacity 40 to 100%, font size 12 to 20 px.
   - Done when: Restart restores placement per monitor; missing monitor falls back correctly.
-- [ ] **A4-12 Light and dark theme for overlay**
+- [x] **A4-12 Light and dark theme for overlay**
   - What: Theme tokens for both modes on the overlay.
   - Done when: Theme switch works and text meets WCAG AA at 100% opacity.
 

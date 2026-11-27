@@ -28,6 +28,10 @@ tauri-build = { version = "2", features = [] }
 veilr-contract = { workspace = true, features = ["mock"] }
 veilr-audio = { path = "../crates/veilr-audio" }
 veilr-stt-local = { path = "../crates/veilr-stt-local", default-features = false }
+veilr-screen = { path = "../crates/veilr-screen" }
+async-trait.workspace = true
+# Capture-test thumbnail as base64 (OVL-010). MIT OR Apache-2.0.
+base64 = "0.22"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
@@ -39,7 +43,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
 
 [dev-dependencies]
 async-trait.workspace = true

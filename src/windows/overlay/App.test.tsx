@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ipc } from "@/lib/ipc";
 import { emit } from "@/lib/ipc-mock";
-import { failNextAiRun } from "@/lib/ipc-mock/overlay";
+import { failNextAiRun, setMockOverlay, startHotkeyRequest } from "@/lib/ipc-mock/overlay";
 import type { AiRunRequest } from "@/lib/bindings/AiRunRequest";
 import type { ThreadId } from "@/lib/bindings/ThreadId";
 import { App } from "./App";
@@ -330,5 +330,68 @@ describe("responses (A4-02, A4-03, A4-05)", () => {
     await advance(0);
     expect(aiRun.mock.calls[2]?.[0]).toEqual({ mode: "recap" });
     expect(response().querySelectorAll("article")).toHaveLength(1);
+  });
+  it("streams a hotkey-started answer into the panel and Esc cancels it (HKY-003)", async () => {
+    const aiCancel = vi.spyOn(ipc, "aiCancel");
+    render(<App />);
+    await advance(0);
+    let id: string | null = null;
+    act(() => {
+      id = startHotkeyRequest("say");
+    });
+    expect(id).not.toBeNull();
+    await advance(2000);
+    const r = within(response());
+    expect(r.getByText("Suggested reply:")).toBeInTheDocument();
+    expect(r.getByText("mock-fast")).toBeInTheDocument();
+    // It is a normal thread: follow-ups work.
+    expect(screen.getByRole("textbox", { name: "Follow-up" })).toBeInTheDocument();
+
+    act(() => void startHotkeyRequest("recap"));
+    await advance(400);
+    act(() => void fireEvent.keyDown(document.body, { key: "Escape" }));
+    expect(within(response()).getByText("Cancelled")).toBeInTheDocument();
+    expect(aiCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("a hotkey answer replaces one the panel started, and the old stream can't write into it", async () => {
+    await startSay();
+    await advance(400);
+    act(() => void startHotkeyRequest("assist"));
+    await advance(2000);
+    const articles = response().querySelectorAll("article");
+    expect(articles).toHaveLength(1);
+    expect(within(response()).getByText("Assist")).toBeInTheDocument();
+    expect(within(response()).queryByText("Cancelled")).toBeNull();
+  });
+});
+
+describe("panel look (A4-11, A4-12)", () => {
+  afterEach(() => act(() => setMockOverlay({ opacity: 0.92, fontSizePx: 14, theme: "dark" })));
+
+  it("applies opacity, font size and theme from state://overlay", async () => {
+    render(<App />);
+    await settle();
+    const main = screen.getByRole("main");
+    expect(main).toHaveStyle({ opacity: "0.92" });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.style.fontSize).toBe("16px");
+
+    act(() => setMockOverlay({ opacity: 0.4, fontSizePx: 20, theme: "light" }));
+    expect(main).toHaveStyle({ opacity: "0.4" });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.style.fontSize).toBe("22.857px");
+  });
+
+  it("system theme follows Windows", async () => {
+    const mq = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    // jsdom has no matchMedia; stand in for Windows set to light mode.
+    Object.defineProperty(window, "matchMedia", { value: () => mq, configurable: true });
+    render(<App />);
+    await settle();
+    act(() => setMockOverlay({ theme: "system" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(mq.addEventListener).toHaveBeenCalledWith("change", expect.any(Function));
+    Reflect.deleteProperty(window, "matchMedia");
   });
 });

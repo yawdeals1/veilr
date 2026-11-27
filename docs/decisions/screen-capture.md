@@ -73,3 +73,15 @@ the same for every backend (A4-06).
   the same `ScreenSource` trait.
 
 `cargo deny check` runs again when the dependency is added in A4-06.
+
+## A4-06 result (capture + downscale + encode, PER-008)
+
+`cargo test -p veilr-screen --release --test live_capture -- --ignored --nocapture`, same
+machine, 10 captures each of the 1920×1080 primary monitor:
+
+| Format | Output | p50 | Max |
+|---|---|---|---|
+| JPEG 85 | 1920×1080, ~200 KB | 91 ms | 101 ms |
+| PNG (fast compression) | 1920×1080, ~460 KB | 104 ms | 119 ms |
+
+Well inside the 300 ms budget. `cargo deny check` passes with `xcap` and `image`.
