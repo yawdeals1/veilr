@@ -1,0 +1,44 @@
+[
+  {
+    "channel": "them",
+    "startMs": 2000,
+    "endMs": 6500,
+    "text": "Morning! Before we start, can you give us a quick update on the billing migration?"
+  },
+  {
+    "channel": "you",
+    "startMs": 7000,
+    "endMs": 12500,
+    "text": "Sure. We moved about eighty percent of accounts over the weekend with no failed payments."
+  },
+  {
+    "channel": "them",
+    "startMs": 13000,
+    "endMs": 18000,
+    "text": "Nice. What's blocking the last twenty percent?"
+  },
+  {
+    "channel": "you",
+    "startMs": 18500,
+    "endMs": 24000,
+    "text": "Mostly the legacy invoices in euros. Their tax fields don't map cleanly."
+  },
+  {
+    "channel": "them",
+    "startMs": 24500,
+    "endMs": 31000,
+    "text": "Okay. Can we agree to finish those by Friday, and Priya will check the tax mapping with finance?"
+  },
+  {
+    "channel": "you",
+    "startMs": 31500,
+    "endMs": 33000,
+    "text": "Friday works."
+  },
+  {
+    "channel": "them",
+    "startMs": 34000,
+    "endMs": 41000,
+    "text": "Great. Last thing, how would you handle retries if the payment provider times out during the cutover?"
+  }
+]

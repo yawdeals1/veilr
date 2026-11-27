@@ -7,18 +7,25 @@
 //!   persists every final segment.
 //! - [`echo`]: marks "You" finals that echo "Them" speech (STT-011).
 //! - [`prompts`]: the embedded prompt templates (CTX-006, CTX-007).
+//! - [`builder`]: assembles a request from prompt, personal context, transcript,
+//!   screenshots, thread and user text within the tier's token budget (CTX-001..005).
 //! - [`tokens`]: token counting for budgets.
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
+pub mod builder;
 pub mod echo;
 pub mod prompts;
 pub mod tokens;
 pub mod transcript;
 
+pub use builder::{
+    budget_tokens, build, default_window, BuiltContext, ContextInput, PersonalContext,
+    ReferenceChunk, TrimReport,
+};
 pub use echo::{EchoConfig, EchoDetector, EchoVerdict};
 pub use prompts::{system_prompt, PromptKind, PromptVars};
 pub use transcript::{
-    format_line, LiveTranscript, SegmentPersister, TranscriptConfig, TranscriptStore,
-    TranscriptWindow, WindowRead,
+    format_line, LiveTranscript, SegmentPersister, TranscriptConfig, TranscriptLine,
+    TranscriptStore, TranscriptWindow, WindowRead,
 };
