@@ -1,7 +1,0 @@
-{
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "default",
-  "description": "Baseline for every Veilr window. Per-window capabilities arrive in A4-09 (SEC-001).",
-  "windows": ["overlay", "settings", "library", "onboarding"],
-  "permissions": ["core:default", "core:window:allow-start-dragging"]
-}

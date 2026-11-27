@@ -205,6 +205,16 @@ async fn screen_returns_png() {
     assert_eq!(img.mime, "image/png");
 }
 
+/// A source without a queue gives one fresh screenshot per batch (SCR-005 default).
+#[tokio::test]
+async fn default_batch_is_one_capture() {
+    let shots = MockScreenSource
+        .capture_batch(CaptureOpts::default())
+        .await
+        .unwrap();
+    assert_eq!(shots.len(), 1);
+}
+
 #[test]
 fn sinks() {
     NullEventSink.emit(CoreEvent::AudioLevels(AudioLevels::default()));

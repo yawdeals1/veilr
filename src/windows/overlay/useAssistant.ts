@@ -3,6 +3,7 @@ import { asUserError, ipc } from "@/lib/ipc";
 import type { AiRunRequest } from "@/lib/bindings/AiRunRequest";
 import type { Mode } from "@/lib/bindings/Mode";
 import type { RequestId } from "@/lib/bindings/RequestId";
+import type { ResponseEvent } from "@/lib/bindings/ResponseEvent";
 import type { ThreadId } from "@/lib/bindings/ThreadId";
 import type { Tier } from "@/lib/bindings/Tier";
 import { useStreamBuffer } from "./useStreamBuffer";
@@ -93,8 +94,9 @@ export function useAssistant(): Assistant {
     [flushNow, patchLast, reset],
   );
 
-  const start = useCallback(
-    (req: AiRunRequest, keep: "none" | "all" | "all-but-last") => {
+  /** Opens a new exchange for `req` and returns its generation. Stops the live one first. */
+  const begin = useCallback(
+    (req: AiRunRequest, keep: "none" | "all" | "all-but-last"): number => {
       // LLM-005: one request per panel. Stop the live one before starting another.
       const prev = requestId.current;
       if (prev) void ipc.aiCancel(prev).catch(() => {});
@@ -120,43 +122,85 @@ export function useAssistant(): Assistant {
         threadRef.current = null;
         setThreadId(null);
       }
+      return gen;
+    },
+    [reset],
+  );
 
+  /** Applies one response event to the exchange of generation `gen`. */
+  const handle = useCallback(
+    (gen: number, ev: ResponseEvent) => {
+      switch (ev.type) {
+        case "started":
+          requestId.current = ev.requestId;
+          threadRef.current = ev.threadId;
+          setThreadId(ev.threadId);
+          patchLast({ state: "streaming", meta: { mode: ev.mode, tier: ev.tier, model: ev.model } });
+          break;
+        case "delta":
+          append(ev.text);
+          break;
+        case "done":
+          finish(gen, "done");
+          break;
+        case "cancelled":
+          finish(gen, "cancelled");
+          break;
+        case "error":
+          finish(gen, "error", ev.message);
+          break;
+        case "usage":
+          break;
+      }
+    },
+    [append, finish, patchLast],
+  );
+
+  const start = useCallback(
+    (req: AiRunRequest, keep: "none" | "all" | "all-but-last") => {
+      const gen = begin(req, keep);
       ipc
         .aiRun(req, (ev) => {
           if (gen !== generation.current) {
             if (ev.type === "started") void ipc.aiCancel(ev.requestId).catch(() => {});
             return;
           }
-          switch (ev.type) {
-            case "started":
-              requestId.current = ev.requestId;
-              threadRef.current = ev.threadId;
-              setThreadId(ev.threadId);
-              patchLast({ state: "streaming", meta: { mode: ev.mode, tier: ev.tier, model: ev.model } });
-              break;
-            case "delta":
-              append(ev.text);
-              break;
-            case "done":
-              finish(gen, "done");
-              break;
-            case "cancelled":
-              finish(gen, "cancelled");
-              break;
-            case "error":
-              finish(gen, "error", ev.message);
-              break;
-            case "usage":
-              break;
-          }
+          handle(gen, ev);
         })
         .then(({ requestId: id }) => {
           if (gen === generation.current && !requestId.current) requestId.current = id;
         })
         .catch((e) => finish(gen, "error", asUserError(e).message));
     },
-    [append, finish, patchLast, reset],
+    [begin, finish, handle],
   );
+
+  /**
+   * Requests the Core starts from a hotkey (HKY-003) arrive on the attached channel. A
+   * `started` there opens a new conversation, replacing whatever the panel showed; the
+   * rest of that stream is applied while it is still the panel's current request.
+   */
+  const attachedGen = useRef<number | null>(null);
+  const onAttached = useCallback(
+    (ev: ResponseEvent) => {
+      if (ev.type === "started") {
+        // The Core already replaced its previous request; don't cancel the new one.
+        requestId.current = null;
+        attachedGen.current = begin({ mode: ev.mode, tier: ev.tier }, "none");
+      }
+      const gen = attachedGen.current;
+      if (gen === null || gen !== generation.current) return;
+      handle(gen, ev);
+    },
+    [begin, handle],
+  );
+  useEffect(() => {
+    let alive = true;
+    void ipc.aiAttach((ev) => alive && onAttached(ev)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [onAttached]);
 
   const run = useCallback((req: AiRunRequest) => start(req, "none"), [start]);
 

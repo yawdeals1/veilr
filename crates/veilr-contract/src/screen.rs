@@ -6,6 +6,10 @@ use ts_rs::TS;
 /// Default longest side of a screenshot after downscaling (SCR-003).
 pub const DEFAULT_MAX_SIDE_PX: u32 = 1920;
 
+/// Most screenshots one Coding help request carries: shots queued with the add-screenshot
+/// hotkey plus the one taken when the request is sent (SCR-005).
+pub const MAX_SHOTS_PER_REQUEST: usize = 4;
+
 /// Which monitor to capture.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]

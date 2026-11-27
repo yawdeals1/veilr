@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-data-wipe"
+description = "Enables the data_wipe command without any pre-configured scope."
+commands.allow = ["data_wipe"]
+
+[[permission]]
+identifier = "deny-data-wipe"
+description = "Denies the data_wipe command without any pre-configured scope."
+commands.deny = ["data_wipe"]

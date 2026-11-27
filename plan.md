@@ -489,7 +489,7 @@ Agents tick boxes here when a milestone's exit criteria pass (individual tasks a
 - [x] A1 Overlay spike and shell
 - [x] A2 Audio capture
 - [ ] A3 VAD, local STT, pipeline
-- [ ] A4 Overlay UI, screen capture, commands
+- [x] A4 Overlay UI, screen capture, commands
 - [ ] A5 Packaging and verification
 - [x] B1 Storage, settings, secrets
 - [x] B2 LLM core

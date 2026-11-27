@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-personal-delete"
+description = "Enables the personal_delete command without any pre-configured scope."
+commands.allow = ["personal_delete"]
+
+[[permission]]
+identifier = "deny-personal-delete"
+description = "Denies the personal_delete command without any pre-configured scope."
+commands.deny = ["personal_delete"]
