@@ -48,6 +48,15 @@ pub fn insert_segments(tx: &Transaction<'_>, segments: &[Segment]) -> rusqlite::
     Ok(())
 }
 
+/// Marks stored segments as probable echoes (STT-011). Unknown ids are ignored.
+pub fn mark_echo(conn: &Connection, ids: &[SegmentId]) -> Result<()> {
+    let mut stmt = conn.prepare_cached("UPDATE segments SET is_echo = 1 WHERE id = ?1")?;
+    for id in ids {
+        stmt.execute([id.to_string()])?;
+    }
+    Ok(())
+}
+
 fn row_to_segment(r: &Row<'_>) -> rusqlite::Result<Option<Segment>> {
     let id: String = r.get(0)?;
     let session_id: String = r.get(1)?;
