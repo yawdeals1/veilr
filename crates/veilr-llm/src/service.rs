@@ -20,7 +20,7 @@ use crate::openai_compat::preset;
 use crate::opencode_go::{self, OpencodeGoProvider};
 use crate::{
     build_client, provider_for, stream_with_fallback, stream_with_policy, validate_base_url,
-    ApiKey, ChatDelta, ChatMessage, ChatRequest, FallbackTarget, HttpOptions, LlmError,
+    vision, ApiKey, ChatDelta, ChatMessage, ChatRequest, FallbackTarget, HttpOptions, LlmError,
     LlmProvider, StreamPolicy,
 };
 
@@ -288,6 +288,75 @@ impl LlmProviderService {
         ))
     }
 
+    /// Marks an OpenCode Go model as vision-capable or not (OCG-009). Tiers using that
+    /// model on a Go provider get the same `vision` flag.
+    pub async fn set_go_vision(&self, model: &str, vision: bool) -> Result<(), UserError> {
+        let mut s = self.settings.get().await;
+        let list = &mut s.opencode_go.vision_models;
+        list.retain(|m| m != model);
+        if vision {
+            list.push(model.to_owned());
+        }
+        let go_ids: Vec<String> = s
+            .providers
+            .iter()
+            .filter(|p| p.kind == ProviderKind::OpencodeGo)
+            .map(|p| p.id.clone())
+            .collect();
+        for t in [&mut s.tiers.fast, &mut s.tiers.smart] {
+            if t.model == model && t.provider.as_ref().is_some_and(|p| go_ids.contains(p)) {
+                t.vision = vision;
+            }
+        }
+        self.settings.set(s).await?;
+        Ok(())
+    }
+
+    /// The optional vision check (OCG-009): sends a tiny red test image to `model` and
+    /// asks for its colour. Returns whether the model answered correctly. For OpenCode Go
+    /// the result is stored as the model's vision flag (see [`Self::set_go_vision`]).
+    /// A model that rejects the image counts as "no vision", not as an error; key,
+    /// network and similar errors are returned.
+    pub async fn vision_check(&self, provider_id: &str, model: &str) -> Result<bool, UserError> {
+        let cfg = self.config(provider_id).await?;
+        let name = display_name(&cfg).to_owned();
+        let p = self.provider(provider_id).await?;
+        let policy = self.policy(Tier::Smart).await;
+        let mut s = stream_with_policy(
+            p,
+            vision::check_request(model),
+            policy,
+            CancellationToken::new(),
+        );
+        let mut answer = String::new();
+        let mut failed = None;
+        while let Some(item) = s.next().await {
+            match item {
+                Ok(ChatDelta::Text(t)) => answer.push_str(&t),
+                Ok(ChatDelta::Done) => break,
+                Ok(_) => {}
+                Err(e) => {
+                    failed = Some(e);
+                    break;
+                }
+            }
+        }
+        let ok = match failed {
+            None => vision::answer_is_correct(&answer),
+            // The model or gateway rejected the image.
+            Some(LlmError::Http {
+                status: 400 | 415 | 422,
+                ..
+            })
+            | Some(LlmError::Refused(_)) => false,
+            Some(e) => return Err(e.to_user_error(&name)),
+        };
+        if cfg.kind == ProviderKind::OpencodeGo {
+            self.set_go_vision(model, ok).await?;
+        }
+        Ok(ok)
+    }
+
     async fn config(&self, id: &str) -> Result<ProviderConfig, UserError> {
         self.settings
             .get()
@@ -449,6 +518,37 @@ impl ProviderService for LlmProviderService {
     }
 
     async fn models(&self, provider_id: &str, refresh: bool) -> Result<Vec<ModelInfo>, UserError> {
+        let cfg = self.config(provider_id).await?;
+        let list = self.models_cached(&cfg, refresh).await?;
+        if cfg.kind != ProviderKind::OpencodeGo {
+            return Ok(list);
+        }
+        // Go doesn't report vision: apply the user's flags (OCG-009).
+        let marked = self.settings.get().await.opencode_go.vision_models;
+        Ok(list
+            .into_iter()
+            .map(|m| ModelInfo {
+                vision: marked.contains(&m.id),
+                ..m
+            })
+            .collect())
+    }
+
+    async fn go_usage(&self) -> Result<GoUsage, UserError> {
+        self.poll_go_usage(UsagePoll::SettingsOpened)
+            .await?
+            .ok_or_else(|| UserError::internal("OpenCode Go usage couldn't be read. Try again."))
+    }
+}
+
+impl LlmProviderService {
+    /// The model list, from the 24-hour cache unless `refresh` (OCG-003).
+    async fn models_cached(
+        &self,
+        cfg: &ProviderConfig,
+        refresh: bool,
+    ) -> Result<Vec<ModelInfo>, UserError> {
+        let provider_id = cfg.id.as_str();
         if !refresh {
             if let Ok(m) = self.models.lock() {
                 if let Some((at, list)) = m.get(provider_id) {
@@ -458,22 +558,15 @@ impl ProviderService for LlmProviderService {
                 }
             }
         }
-        let cfg = self.config(provider_id).await?;
         let p = self.provider(provider_id).await?;
         // Empty when the provider can't list: the UI falls back to manual entry (F-PR-04).
         let list = p
             .list_models()
             .await
-            .map_err(|e| e.to_user_error(display_name(&cfg)))?;
+            .map_err(|e| e.to_user_error(display_name(cfg)))?;
         if let Ok(mut m) = self.models.lock() {
             m.insert(provider_id.to_owned(), (Instant::now(), list.clone()));
         }
         Ok(list)
-    }
-
-    async fn go_usage(&self) -> Result<GoUsage, UserError> {
-        self.poll_go_usage(UsagePoll::SettingsOpened)
-            .await?
-            .ok_or_else(|| UserError::internal("OpenCode Go usage couldn't be read. Try again."))
     }
 }

@@ -144,7 +144,7 @@ Total: 6 milestones, 49 issues.
 - [x] **B3-04 Go limit fallback**
   - What: Limit error → `RateLimited`; if enabled, retry once on the other tier's non-Go provider and tell the user.
   - Done when: Test: Go 429 falls back once and emits the notice.
-- [ ] **B3-05 Go vision flag and vision check**
+- [x] **B3-05 Go vision flag and vision check**
   - What: Default `vision: false`, user flag, optional check sending a tiny image.
   - Done when: Vision check sets the flag when the model answers correctly.
 - [ ] **B3-06 Deepgram live streaming STT**
