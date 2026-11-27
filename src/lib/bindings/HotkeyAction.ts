@@ -3,4 +3,4 @@
 /**
  * Everything a global hotkey can trigger (PRD §7.2).
  */
-export type HotkeyAction = "toggle_overlay" | "say" | "assist" | "ask" | "recap" | "code" | "toggle_tier" | "toggle_listening" | "toggle_click_through" | "cancel" | "move_left" | "move_right" | "move_up" | "move_down";
+export type HotkeyAction = "toggle_overlay" | "say" | "assist" | "ask" | "recap" | "code" | "toggle_tier" | "toggle_listening" | "toggle_click_through" | "cancel" | "move_left" | "move_right" | "move_up" | "move_down" | "queue_shot";

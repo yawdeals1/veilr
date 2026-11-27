@@ -1,0 +1,28 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "onboarding",
+  "description": "The first-run wizard (SEC-001): provider and key, transcription model, audio check, About me, capture test.",
+  "windows": ["onboarding"],
+  "permissions": [
+    "core:default",
+    "allow-settings-get",
+    "allow-settings-set",
+    "allow-providers-list",
+    "allow-provider-save",
+    "allow-provider-test",
+    "allow-provider-models",
+    "allow-opencode-go-usage",
+    "allow-secret-set",
+    "allow-devices-list",
+    "allow-listening-get",
+    "allow-listening-set",
+    "allow-stt-models-list",
+    "allow-stt-model-download",
+    "allow-stt-model-delete",
+    "allow-personal-set-profile",
+    "allow-personal-upload",
+    "allow-capture-test",
+    "allow-overlay-get",
+    "allow-window-open"
+  ]
+}

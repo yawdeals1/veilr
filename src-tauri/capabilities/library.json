@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "library",
+  "description": "The session library (SEC-001): browse, search, rename, delete and export sessions, and resolve crash recovery.",
+  "windows": ["library"],
+  "permissions": [
+    "core:default",
+    "allow-session-list",
+    "allow-session-get",
+    "allow-session-rename",
+    "allow-session-delete",
+    "allow-session-export",
+    "allow-session-active",
+    "allow-session-pending-recovery",
+    "allow-session-resolve-recovery",
+    "allow-settings-get",
+    "allow-window-open"
+  ]
+}

@@ -243,6 +243,14 @@ pub struct MonitorPlacement {
     pub width: u32,
     /// Height, logical px.
     pub height: u32,
+    /// Layout on this monitor; `None` = the global `overlay.layout`.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub layout: Option<OverlayLayout>,
+    /// Opacity on this monitor in percent, 40..=100; `None` = the global `overlay.opacity`.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub opacity_pct: Option<u8>,
 }
 
 /// Overlay theme (F-OV-08).
@@ -320,6 +328,9 @@ pub struct Hotkeys {
     pub move_modifier: String,
     /// Modifier for a 10 px move with the arrow keys (OVL-007).
     pub nudge_modifier: String,
+    /// Add a screenshot to the Coding help queue (SCR-005); `None` = no shortcut.
+    #[ts(optional = nullable)]
+    pub queue_shot: Option<String>,
 }
 
 impl Default for Hotkeys {
@@ -337,6 +348,7 @@ impl Default for Hotkeys {
             cancel: "Ctrl+Shift+X".into(),
             move_modifier: "Ctrl".into(),
             nudge_modifier: "Ctrl+Shift".into(),
+            queue_shot: Some("Ctrl+Shift+Alt+C".into()),
         }
     }
 }

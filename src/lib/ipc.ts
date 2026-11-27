@@ -74,6 +74,12 @@ export interface Commands {
   /** In Tauri, `onEvent` travels as an `ipc::Channel<ResponseEvent>`. */
   ai_run: { args: { req: AiRunRequest; onEvent: ResponseHandler }; result: AiRunResult };
   ai_cancel: { args: { requestId: RequestId }; result: null };
+  /**
+   * The overlay's channel for requests the Core starts from a hotkey (HKY-003). Each such
+   * request arrives as `started`, deltas and one terminal event; a newer one replaces it.
+   * Calling again replaces the previous channel.
+   */
+  ai_attach: { args: { onEvent: ResponseHandler }; result: null };
 
   providers_list: { args: Record<string, never>; result: ProviderInfo[] };
   provider_save: { args: { config: ProviderConfig }; result: ProviderInfo };
@@ -131,6 +137,12 @@ export async function call<K extends Command>(cmd: K, args: ArgsOf<K>): Promise<
     channel.onmessage = onEvent;
     return tauriInvoke<ResultOf<K>>(cmd, { req, onEvent: channel });
   }
+  if (cmd === "ai_attach") {
+    const { onEvent } = args as ArgsOf<"ai_attach">;
+    const channel = new Channel<ResponseEvent>();
+    channel.onmessage = onEvent;
+    return tauriInvoke<ResultOf<K>>(cmd, { onEvent: channel });
+  }
   return tauriInvoke<ResultOf<K>>(cmd, args as Record<string, unknown>);
 }
 
@@ -164,6 +176,7 @@ export const ipc = {
 
   aiRun: (req: AiRunRequest, onEvent: ResponseHandler) => call("ai_run", { req, onEvent }),
   aiCancel: (requestId: RequestId) => call("ai_cancel", { requestId }),
+  aiAttach: (onEvent: ResponseHandler) => call("ai_attach", { onEvent }),
 
   providersList: () => call("providers_list", none),
   providerSave: (config: ProviderConfig) => call("provider_save", { config }),

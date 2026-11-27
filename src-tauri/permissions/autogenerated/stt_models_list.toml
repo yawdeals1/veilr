@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stt-models-list"
+description = "Enables the stt_models_list command without any pre-configured scope."
+commands.allow = ["stt_models_list"]
+
+[[permission]]
+identifier = "deny-stt-models-list"
+description = "Denies the stt_models_list command without any pre-configured scope."
+commands.deny = ["stt_models_list"]

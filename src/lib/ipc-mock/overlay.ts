@@ -2,6 +2,7 @@
  * Mock handlers for overlay, listening, AI, audio devices, local models and capture.
  * **Owner: Track A.**
  */
+import type { AiRunRequest } from "../bindings/AiRunRequest";
 import type { Channel } from "../bindings/Channel";
 import type { ListeningState } from "../bindings/ListeningState";
 import type { OverlayState } from "../bindings/OverlayState";
@@ -20,7 +21,18 @@ let overlay: OverlayState = {
   layout: "expanded",
   tier: "fast",
   captureExclusion: "excluded",
+  fontSizePx: 14,
+  theme: "dark",
 };
+
+/** Test and dev hook: change overlay state as the Core would (settings, hotkeys). */
+export function setMockOverlay(patch: Partial<OverlayState>): void {
+  overlay = { ...overlay, ...patch };
+  emit("state://overlay", overlay);
+}
+
+/** The panel's channel for hotkey-started requests (`ai_attach`). */
+let attached: ((e: ResponseEvent) => void) | null = null;
 
 // As in a running session, so the header indicator and Pause button can be tried in the browser.
 let listening: ListeningState = { mic: "listening", system: "listening" };
@@ -67,6 +79,69 @@ let failNext: string | null = null;
 /** Test hook: the next `ai_run` starts, then fails with `message` (exercises Retry). */
 export function failNextAiRun(message: string): void {
   failNext = message;
+}
+
+/**
+ * Test and dev hook: what the Core does when an AI hotkey fires (HKY-003). Streams a
+ * response into the panel's attached channel. Returns its request id, or null when no panel
+ * is attached.
+ */
+export function startHotkeyRequest(mode: AiRunRequest["mode"]): string | null {
+  const sink = attached;
+  if (!sink) return null;
+  return streamMock({ mode }, sink);
+}
+
+/** Streams a mock response for `req` into `onEvent`, like the Core's mock assistant. */
+function streamMock(req: AiRunRequest, onEvent: (e: ResponseEvent) => void): string {
+  const requestId = uuid();
+  const tier = req.tier ?? (req.mode === "code" || req.mode === "notes" ? "smart" : "fast");
+  let cancelled = false;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const send = (e: ResponseEvent) => !cancelled && onEvent(e);
+  running.set(requestId, () => {
+    cancelled = true;
+    timers.forEach(clearTimeout);
+    onEvent({ type: "cancelled" });
+    running.delete(requestId);
+  });
+
+  send({
+    type: "started",
+    requestId,
+    threadId: req.threadId ?? uuid(),
+    mode: req.mode,
+    tier,
+    model: `mock-${tier}`,
+  });
+  if (failNext) {
+    const message = failNext;
+    failNext = null;
+    timers.push(
+      setTimeout(() => {
+        send({ type: "error", code: "network", message });
+        running.delete(requestId);
+      }, 50),
+    );
+    return requestId;
+  }
+  // Browser dev: `?longStream` streams a 2,000-token answer every 5 ms, for the PER-009 check.
+  const long = typeof location !== "undefined" && new URLSearchParams(location.search).has("longStream");
+  const words = long ? longAnswer() : LOREM.split(/(?<= )/);
+  const step = long ? 5 : 25;
+  const start = performance.now();
+  words.forEach((w, i) => timers.push(setTimeout(() => send({ type: "delta", text: w }), 300 + i * step)));
+  timers.push(
+    setTimeout(
+      () => {
+        send({ type: "usage", inputTokens: 512, outputTokens: words.length });
+        send({ type: "done", firstTokenMs: 300, totalMs: Math.round(performance.now() - start) });
+        running.delete(requestId);
+      },
+      300 + words.length * step,
+    ),
+  );
+  return requestId;
 }
 
 const DEMO_LINES: [Channel, string][] = [
@@ -147,58 +222,13 @@ export const overlayHandlers: Handlers = {
     return listening;
   },
 
-  ai_run: ({ req, onEvent }) => {
-    const requestId = uuid();
-    const tier = req.tier ?? (req.mode === "code" || req.mode === "notes" ? "smart" : "fast");
-    let cancelled = false;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const send = (e: ResponseEvent) => !cancelled && onEvent(e);
-    running.set(requestId, () => {
-      cancelled = true;
-      timers.forEach(clearTimeout);
-      onEvent({ type: "cancelled" });
-      running.delete(requestId);
-    });
-
-    send({
-      type: "started",
-      requestId,
-      threadId: req.threadId ?? uuid(),
-      mode: req.mode,
-      tier,
-      model: `mock-${tier}`,
-    });
-    if (failNext) {
-      const message = failNext;
-      failNext = null;
-      timers.push(
-        setTimeout(() => {
-          send({ type: "error", code: "network", message });
-          running.delete(requestId);
-        }, 50),
-      );
-      return { requestId };
-    }
-    // Browser dev: `?longStream` streams a 2,000-token answer every 5 ms, for the PER-009 check.
-    const long = typeof location !== "undefined" && new URLSearchParams(location.search).has("longStream");
-    const words = long ? longAnswer() : LOREM.split(/(?<= )/);
-    const step = long ? 5 : 25;
-    const start = performance.now();
-    words.forEach((w, i) => timers.push(setTimeout(() => send({ type: "delta", text: w }), 300 + i * step)));
-    timers.push(
-      setTimeout(
-        () => {
-          send({ type: "usage", inputTokens: 512, outputTokens: words.length });
-          send({ type: "done", firstTokenMs: 300, totalMs: Math.round(performance.now() - start) });
-          running.delete(requestId);
-        },
-        300 + words.length * step,
-      ),
-    );
-    return { requestId };
-  },
+  ai_run: ({ req, onEvent }) => ({ requestId: streamMock(req, onEvent) }),
   ai_cancel: ({ requestId }) => {
     running.get(requestId)?.();
+    return null;
+  },
+  ai_attach: ({ onEvent }) => {
+    attached = onEvent;
     return null;
   },
 

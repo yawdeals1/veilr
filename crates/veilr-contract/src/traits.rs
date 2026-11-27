@@ -31,6 +31,15 @@ pub trait SttEngine: Send + Sync {
 pub trait ScreenSource: Send + Sync {
     /// Capture, downscale and encode one screenshot, in memory only (SCR-004).
     async fn capture(&self, opts: CaptureOpts) -> Result<CapturedImage, UserError>;
+
+    /// Every screenshot for one request (Coding help, SCR-005): the shots the user queued
+    /// with the add-screenshot hotkey, oldest first, then a fresh one, at most
+    /// [`crate::MAX_SHOTS_PER_REQUEST`] in all. Taking them empties the queue.
+    ///
+    /// The default takes one fresh screenshot, for sources without a queue.
+    async fn capture_batch(&self, opts: CaptureOpts) -> Result<Vec<CapturedImage>, UserError> {
+        Ok(vec![self.capture(opts).await?])
+    }
 }
 
 /// Receives the events of one AI request. Track A wraps a Tauri `ipc::Channel`.

@@ -5,10 +5,14 @@
 //! - [`capture`]: capture exclusion with `WDA_EXCLUDEFROMCAPTURE` and fallback.
 //! - [`overlay`]: overlay state, show/hide, click-through, focus for Ask.
 //! - [`movement`]: move-by-hotkey maths, clamped to the monitor work area.
+//! - [`placement`]: per-monitor placement to save and restore (OVL-008).
+//! - [`links`]: keeps every window on its bundled pages; links open in the browser (SEC-002).
 
 pub mod capture;
+pub mod links;
 pub mod movement;
 pub mod overlay;
+pub mod placement;
 pub mod spec;
 
 use tauri::{AppHandle, Manager};
