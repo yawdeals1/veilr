@@ -49,6 +49,19 @@ function uuid(): string {
   return crypto.randomUUID();
 }
 
+/** 2,000 tokens of mixed Markdown: prose, a list, a table and a code block. */
+function longAnswer(): string[] {
+  const t: string[] = ["## Plan\n\n", "**Short answer:** "];
+  for (let i = 0; i < 900; i++) t.push(i % 40 === 39 ? "word.\n\n" : `word${i} `);
+  for (let i = 0; i < 60; i++) t.push(`- point ${i}\n`);
+  t.push("\n| key | value |\n|---|---|\n");
+  for (let i = 0; i < 20; i++) t.push(`| k${i} | v${i} |\n`);
+  t.push("\n```python\n");
+  while (t.length < 1999) t.push(`total += item_${t.length}  # step\n`);
+  t.push("```\n");
+  return t;
+}
+
 let failNext: string | null = null;
 
 /** Test hook: the next `ai_run` starts, then fails with `message` (exercises Retry). */
@@ -166,9 +179,12 @@ export const overlayHandlers: Handlers = {
       );
       return { requestId };
     }
-    const words = LOREM.split(/(?<= )/);
+    // Browser dev: `?longStream` streams a 2,000-token answer every 5 ms, for the PER-009 check.
+    const long = typeof location !== "undefined" && new URLSearchParams(location.search).has("longStream");
+    const words = long ? longAnswer() : LOREM.split(/(?<= )/);
+    const step = long ? 5 : 25;
     const start = performance.now();
-    words.forEach((w, i) => timers.push(setTimeout(() => send({ type: "delta", text: w }), 300 + i * 25)));
+    words.forEach((w, i) => timers.push(setTimeout(() => send({ type: "delta", text: w }), 300 + i * step)));
     timers.push(
       setTimeout(
         () => {
@@ -176,7 +192,7 @@ export const overlayHandlers: Handlers = {
           send({ type: "done", firstTokenMs: 300, totalMs: Math.round(performance.now() - start) });
           running.delete(requestId);
         },
-        300 + words.length * 25,
+        300 + words.length * step,
       ),
     );
     return { requestId };
