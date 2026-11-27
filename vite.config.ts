@@ -28,6 +28,9 @@ export default defineConfig({
     watch: { ignored: ["**/src-tauri/**", "**/target/**", "**/crates/**"] },
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
+  // ES module workers keep a worker's dynamic imports as separate lazy chunks (the overlay's
+  // highlight worker loads each code grammar on first use). WebView2 supports module workers.
+  worker: { format: "es" },
   build: {
     target: "es2022",
     sourcemap: false,
