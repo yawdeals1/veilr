@@ -18,21 +18,33 @@
 //! [`SqlitePersonalService::texts`] gives the context builder the profile and résumé
 //! as [`CountedText`], counted once after each change and then cached, so requests
 //! don't re-tokenise them (PER-003).
+//!
+//! Reference documents are split into chunks of [`CHUNK_TOKENS`] tokens with
+//! [`CHUNK_OVERLAP_TOKENS`] overlap when they are uploaded (PCX-004), and each request
+//! gets the [`MAX_CHUNKS`] best BM25 matches for its question and transcript
+//! ([`crate::relevance`], PCX-005) through [`PersonalSource::context`].
+//!
+//! Whether personal context is used at all is the global toggle
+//! (`Settings::personal.enabled`) unless the session overrides it (PCX-007): see
+//! [`personal_context_on`].
 
 pub mod extract;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use async_trait::async_trait;
 use veilr_contract::{
-    DocId, ErrorCode, PersonalDoc, PersonalDocKind, PersonalService, SettingsSection, UserAction,
-    UserError,
+    DocId, ErrorCode, PersonalDoc, PersonalDocKind, PersonalService, SessionId, SettingsSection,
+    UserAction, UserError,
 };
-use veilr_store::{personal as db, Store, StoreError};
+use veilr_store::{fts, personal as db, Store, StoreError};
 
-use crate::builder::PersonalContext;
-use crate::tokens::CountedText;
+use crate::builder::{PersonalContext, ReferenceChunk};
+use crate::relevance::MAX_CHUNKS;
+use crate::tokens::{self, CountedText, CHUNK_OVERLAP_TOKENS, CHUNK_TOKENS};
 use extract::{extract_text, DocFormat, ExtractError};
 
 /// Longest "About me" profile, in characters (PCX-001).
@@ -233,6 +245,22 @@ pub struct ExtractedDoc {
     pub name: String,
     /// Extracted, normalised text.
     pub text: String,
+    /// Search chunks (PCX-004); reference documents only, empty otherwise.
+    pub chunks: Vec<String>,
+}
+
+/// Splits a reference document's text into search chunks (PCX-004). Blocking for long
+/// text.
+pub fn chunk_reference(text: &str) -> Vec<String> {
+    tokens::chunk(text, CHUNK_TOKENS, CHUNK_OVERLAP_TOKENS)
+}
+
+/// Whether personal context is on for a request (PCX-007): the session's own setting
+/// when there is a session, otherwise the global toggle. A session's setting starts as
+/// the global toggle when the session starts, and the user can change it for that
+/// session only.
+pub fn personal_context_on(global: bool, session: Option<bool>) -> bool {
+    session.unwrap_or(global)
 }
 
 /// Reads and extracts a file for `kind`, enforcing type, size and minimum-text rules.
@@ -274,7 +302,23 @@ pub fn read_upload(path: &Path, kind: PersonalDocKind) -> Result<ExtractedDoc, P
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Document".into());
-    Ok(ExtractedDoc { name, text })
+    let chunks = if kind == PersonalDocKind::Reference {
+        chunk_reference(&text)
+    } else {
+        Vec::new()
+    };
+    Ok(ExtractedDoc { name, text, chunks })
+}
+
+/// Where the Assistant gets personal context from (PCX-005..007). Implemented by
+/// [`SqlitePersonalService`]; tests use their own.
+#[async_trait]
+pub trait PersonalSource: Send + Sync {
+    /// Profile, résumé and the best reference chunks for `terms` (from
+    /// [`crate::relevance::query_terms`]).
+    async fn context(&self, terms: &[String]) -> Result<PersonalContext, UserError>;
+    /// The session's personal-context setting, or `None` when unknown.
+    async fn session_override(&self, session: SessionId) -> Option<bool>;
 }
 
 /// Profile and résumé as the context builder takes them, counted once.
@@ -287,7 +331,7 @@ pub struct PersonalTexts {
 }
 
 impl PersonalTexts {
-    /// Personal context for a request, without reference chunks (B4-06 adds those).
+    /// Personal context for a request, without reference chunks.
     pub fn to_context(&self) -> PersonalContext {
         PersonalContext {
             profile: self.profile.clone(),
@@ -306,6 +350,8 @@ impl PersonalTexts {
 pub struct SqlitePersonalService {
     store: Store,
     cache: Mutex<Option<Arc<PersonalTexts>>>,
+    /// Reference documents stored before chunking existed have been chunked.
+    backfilled: AtomicBool,
 }
 
 impl std::fmt::Debug for SqlitePersonalService {
@@ -331,6 +377,7 @@ impl SqlitePersonalService {
         Self {
             store,
             cache: Mutex::new(None),
+            backfilled: AtomicBool::new(false),
         }
     }
 
@@ -366,6 +413,83 @@ impl SqlitePersonalService {
             *c = Some(texts.clone());
         }
         Ok(texts)
+    }
+
+    /// Chunks reference documents that have none yet (stored before chunking existed).
+    /// Runs once per launch, on the first chunk search.
+    async fn backfill_chunks(&self) -> Result<(), PersonalError> {
+        if self.backfilled.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let store = self.store.clone();
+        let docs = blocking(move || {
+            let missing = db::references_without_chunks(&store.reader()?)?;
+            Ok(missing
+                .into_iter()
+                .map(|(id, text)| (id, chunk_reference(&text)))
+                .collect::<Vec<_>>())
+        })
+        .await?;
+        if !docs.is_empty() {
+            tracing::info!(docs = docs.len(), "chunking older reference documents");
+            self.store
+                .writer()
+                .call(move |conn| {
+                    let tx = conn.transaction()?;
+                    for (id, chunks) in &docs {
+                        db::insert_chunks(&tx, *id, chunks)?;
+                    }
+                    tx.commit()?;
+                    Ok(())
+                })
+                .await?;
+        }
+        self.backfilled.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    /// The best reference chunks for `terms`, best first, at most [`MAX_CHUNKS`]
+    /// (PCX-005).
+    pub async fn relevant_chunks(
+        &self,
+        terms: &[String],
+    ) -> Result<Vec<ReferenceChunk>, UserError> {
+        if terms.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.backfill_chunks().await?;
+        let store = self.store.clone();
+        let terms = terms.to_vec();
+        let hits = blocking(move || {
+            Ok(fts::search_chunks(
+                &store.reader()?,
+                &terms,
+                u32::try_from(MAX_CHUNKS).unwrap_or(3),
+            )?)
+        })
+        .await?;
+        Ok(hits
+            .into_iter()
+            .map(|h| ReferenceChunk {
+                source: h.doc_name,
+                text: h.text,
+            })
+            .collect())
+    }
+
+    /// Turns personal context on or off for one session (PCX-007). Returns whether the
+    /// session exists.
+    pub async fn set_session_enabled(
+        &self,
+        session: SessionId,
+        on: bool,
+    ) -> Result<bool, UserError> {
+        Ok(self
+            .store
+            .writer()
+            .call(move |conn| db::set_session_personal_context(conn, session, on))
+            .await
+            .map_err(PersonalError::from)?)
     }
 
     /// The text of one document, for the Settings preview.
@@ -424,7 +548,9 @@ impl PersonalService for SqlitePersonalService {
         tracing::info!(kind = ?kind, chars = doc.text.chars().count(), "personal document stored");
         self.store
             .writer()
-            .call(move |conn| db::insert_doc(conn, kind, &doc.name, &doc.text))
+            .call(move |conn| {
+                db::insert_doc_with_chunks(conn, kind, &doc.name, &doc.text, &doc.chunks)
+            })
             .await
             .map_err(PersonalError::from)?;
         self.invalidate();
@@ -447,9 +573,36 @@ impl PersonalService for SqlitePersonalService {
     }
 }
 
+#[async_trait]
+impl PersonalSource for SqlitePersonalService {
+    async fn context(&self, terms: &[String]) -> Result<PersonalContext, UserError> {
+        let mut ctx = self.texts().await?.to_context();
+        ctx.chunks = self.relevant_chunks(terms).await?;
+        Ok(ctx)
+    }
+
+    async fn session_override(&self, session: SessionId) -> Option<bool> {
+        let store = self.store.clone();
+        blocking(move || Ok(db::session_personal_context(&store.reader()?, session)?))
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "couldn't read the session's personal-context setting");
+                None
+            })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_setting_overrides_the_global_toggle() {
+        assert!(personal_context_on(true, None));
+        assert!(!personal_context_on(false, None));
+        assert!(!personal_context_on(true, Some(false)));
+        assert!(personal_context_on(false, Some(true)));
+    }
 
     #[test]
     fn profile_limit_is_4000_characters_not_bytes() {

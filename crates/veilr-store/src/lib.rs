@@ -9,13 +9,16 @@
 //! - [`settings::SqliteSettingsService`] and [`secrets::KeyringSecretsService`] implement
 //!   the contract's `SettingsService` and `SecretsService`.
 //! - [`fts`] runs full-text searches.
-//! - [`personal`] reads and writes personal-context documents (text only).
+//! - [`personal`] reads and writes personal-context documents (text only) and their
+//!   search chunks.
+//! - [`exchanges`] stores each AI request with its usage and latencies (LLM-010).
 //!
 //! [`Store::open`] wires the database part together for an app data directory.
 
 pub mod clock;
 pub mod db;
 pub mod error;
+pub mod exchanges;
 pub mod fts;
 pub mod migrations;
 pub mod personal;

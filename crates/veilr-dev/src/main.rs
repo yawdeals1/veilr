@@ -29,6 +29,17 @@
 //! veilr-dev key set deepgram
 //! veilr-dev stt --engine deepgram --wav call.wav
 //! veilr-dev stt --engine openai --wav call.wav --utterance-ms 5000
+//!
+//! veilr-dev tier set fast --provider openai --model gpt-5-mini --vision
+//! veilr-dev tier set smart --provider anthropic --model claude-sonnet-5-5 --vision
+//! veilr-dev tier show
+//! veilr-dev personal profile "I lead the billing team at Example Corp."
+//! veilr-dev personal upload resume.pdf --kind resume
+//! veilr-dev personal upload runbook.md --kind reference
+//! veilr-dev personal list
+//! veilr-dev run say --transcript crates/veilr-context/tests/fixtures/standup.json
+//! veilr-dev run assist --transcript standup.json --image shot.png
+//! veilr-dev run ask --transcript standup.json --text "What did we agree?" --follow-up "Who owns it?"
 //! ```
 
 use std::io::{BufRead, IsTerminal};
@@ -46,10 +57,11 @@ use tokio_util::sync::CancellationToken;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
+use veilr_context::SqlitePersonalService;
 use veilr_contract::redact::redacting_fmt_layer;
 use veilr_contract::{
-    CoreEvent, EventSink, ProviderConfig, ProviderKind, ProviderService, SecretsService,
-    SettingsService, Tier, UserError,
+    CoreEvent, EventSink, PersonalDocKind, PersonalService, ProviderConfig, ProviderKind,
+    ProviderService, SecretsService, SettingsService, Tier, UserError,
 };
 use veilr_llm::{
     stream_with_policy, ChatDelta, ChatMessage, ChatRequest, ContentPart, LlmProviderService,
@@ -58,6 +70,7 @@ use veilr_llm::{
 use veilr_store::{KeyringSecretsService, SqliteSettingsService, Store};
 use zeroize::Zeroizing;
 
+mod run;
 mod stt;
 
 /// Credential Manager service used unless `--keyring-service` says otherwise.
@@ -94,6 +107,69 @@ enum Command {
     Chat(ChatArgs),
     /// Transcribe a WAV file with a cloud STT engine and print the segments.
     Stt(stt::SttArgs),
+    /// Model tiers (LLM-006): which provider and model Fast and Smart use.
+    #[command(subcommand)]
+    Tier(TierCmd),
+    /// Personal context: profile, résumé and reference documents.
+    #[command(subcommand)]
+    Personal(PersonalCmd),
+    /// Run an AI mode through the Assistant with a fixture transcript and an image file
+    /// as the screen.
+    Run(run::RunArgs),
+}
+
+#[derive(Debug, Subcommand)]
+enum TierCmd {
+    /// Show both tiers.
+    Show,
+    /// Set one tier's provider and model.
+    Set {
+        /// Tier to set.
+        #[arg(value_enum)]
+        tier: TierArg,
+        /// Provider id (see `provider list`).
+        #[arg(long)]
+        provider: String,
+        /// Model id (Azure: deployment name).
+        #[arg(long)]
+        model: String,
+        /// The model can read images (CTX-008).
+        #[arg(long)]
+        vision: bool,
+        /// Output token cap [default: keep the current value].
+        #[arg(long)]
+        max_tokens: Option<u32>,
+        /// Sampling temperature [default: keep the current value].
+        #[arg(long)]
+        temperature: Option<f32>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum DocKindArg {
+    /// The résumé (PDF, DOCX, TXT or MD; replaces the current one).
+    Resume,
+    /// A reference document (PDF, TXT or MD).
+    Reference,
+}
+
+#[derive(Debug, Subcommand)]
+enum PersonalCmd {
+    /// Set the "About me" profile (empty text removes it).
+    Profile {
+        /// Profile text.
+        text: String,
+    },
+    /// Upload a résumé or reference document (only its text is stored).
+    Upload {
+        /// File to upload.
+        path: PathBuf,
+        /// What the file is.
+        #[arg(long, value_enum)]
+        kind: DocKindArg,
+    },
+    /// List stored documents.
+    List,
 }
 
 /// Adapter kinds, as typed on the command line.
@@ -178,10 +254,19 @@ enum ProviderCmd {
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum TierArg {
-    /// Fast tier timeouts (first token 30 s by default).
+    /// Fast tier (first token 30 s by default).
     Fast,
-    /// Smart tier timeouts (first token 60 s by default).
+    /// Smart tier (first token 60 s by default).
     Smart,
+}
+
+impl From<TierArg> for Tier {
+    fn from(t: TierArg) -> Self {
+        match t {
+            TierArg::Fast => Tier::Fast,
+            TierArg::Smart => Tier::Smart,
+        }
+    }
 }
 
 #[derive(Debug, clap::Args)]
@@ -304,11 +389,15 @@ fn image_mime(path: &std::path::Path) -> anyhow::Result<&'static str> {
     })
 }
 
-/// Opens the database and builds the provider service.
-fn open_services(
-    cli: &Cli,
-    rt: &tokio::runtime::Runtime,
-) -> anyhow::Result<(Store, LlmProviderService)> {
+/// The database, settings and provider service.
+struct Services {
+    store: Store,
+    settings: Arc<SqliteSettingsService>,
+    llm: LlmProviderService,
+}
+
+/// Opens the database and builds the settings and provider services.
+fn open_all(cli: &Cli, rt: &tokio::runtime::Runtime) -> anyhow::Result<Services> {
     let dir = data_dir(cli);
     let store = Store::open(&dir, Arc::new(StderrEvents))
         .with_context(|| format!("couldn't open the database in {}", dir.display()))?;
@@ -316,10 +405,133 @@ fn open_services(
         store.writer().clone(),
     )?);
     let secrets = Arc::new(KeyringSecretsService::with_service(&cli.keyring_service));
-    let svc = rt
-        .block_on(LlmProviderService::new(settings, secrets))
+    let llm = rt
+        .block_on(LlmProviderService::new(settings.clone(), secrets))
         .map_err(user)?;
-    Ok((store, svc))
+    Ok(Services {
+        store,
+        settings,
+        llm,
+    })
+}
+
+/// Opens the database and builds the provider service.
+fn open_services(
+    cli: &Cli,
+    rt: &tokio::runtime::Runtime,
+) -> anyhow::Result<(Store, LlmProviderService)> {
+    let s = open_all(cli, rt)?;
+    Ok((s.store, s.llm))
+}
+
+fn tier_name(t: Tier) -> &'static str {
+    match t {
+        Tier::Fast => "fast",
+        Tier::Smart => "smart",
+    }
+}
+
+async fn tier_run(settings: &SqliteSettingsService, cmd: &TierCmd) -> anyhow::Result<()> {
+    let mut s = settings.get().await;
+    if let TierCmd::Set {
+        tier,
+        provider,
+        model,
+        vision,
+        max_tokens,
+        temperature,
+    } = cmd
+    {
+        if !s.providers.iter().any(|p| &p.id == provider) {
+            bail!("no provider {provider}; add it with `veilr-dev provider add` first");
+        }
+        let t = match Tier::from(*tier) {
+            Tier::Fast => &mut s.tiers.fast,
+            Tier::Smart => &mut s.tiers.smart,
+        };
+        t.provider = Some(provider.clone());
+        t.model = model.clone();
+        t.vision = *vision;
+        if let Some(n) = max_tokens {
+            t.max_output_tokens = *n;
+        }
+        if let Some(x) = temperature {
+            t.temperature = *x;
+        }
+        s = settings.set(s).await.map_err(user)?;
+        println!("Saved the {} tier.", tier_name((*tier).into()));
+    }
+    for (tier, t) in [(Tier::Fast, &s.tiers.fast), (Tier::Smart, &s.tiers.smart)] {
+        println!(
+            "{:<6} {:<28} {:<32} max {} tokens, temperature {}{}",
+            tier_name(tier),
+            t.provider.as_deref().unwrap_or("(none)"),
+            if t.model.is_empty() {
+                "(none)"
+            } else {
+                &t.model
+            },
+            t.max_output_tokens,
+            t.temperature,
+            if t.vision { ", vision" } else { "" }
+        );
+    }
+    Ok(())
+}
+
+async fn personal_run(svc: &SqlitePersonalService, cmd: &PersonalCmd) -> anyhow::Result<()> {
+    let docs = match cmd {
+        PersonalCmd::Profile { text } => svc.set_profile(text.clone()).await,
+        PersonalCmd::Upload { path, kind } => {
+            let kind = match kind {
+                DocKindArg::Resume => PersonalDocKind::Resume,
+                DocKindArg::Reference => PersonalDocKind::Reference,
+            };
+            svc.upload(path.clone(), kind).await
+        }
+        PersonalCmd::List => svc.list().await,
+    }
+    .map_err(user)?;
+    if docs.is_empty() {
+        println!("No personal context stored.");
+    }
+    for d in docs {
+        println!(
+            "{:<10} {:<40} {:>7} chars  {}",
+            format!("{:?}", d.kind).to_lowercase(),
+            d.name,
+            d.char_count,
+            d.id
+        );
+    }
+    Ok(())
+}
+
+fn tier_cmd(cli: &Cli, cmd: &TierCmd, rt: &tokio::runtime::Runtime) -> anyhow::Result<()> {
+    let s = open_all(cli, rt)?;
+    let result = rt.block_on(tier_run(&s.settings, cmd));
+    s.store.writer().shutdown(Duration::from_secs(5))?;
+    result
+}
+
+fn personal_cmd(cli: &Cli, cmd: &PersonalCmd, rt: &tokio::runtime::Runtime) -> anyhow::Result<()> {
+    let s = open_all(cli, rt)?;
+    let svc = SqlitePersonalService::new(s.store.clone());
+    let result = rt.block_on(personal_run(&svc, cmd));
+    s.store.writer().shutdown(Duration::from_secs(5))?;
+    result
+}
+
+fn run_cmd(cli: &Cli, args: &run::RunArgs, rt: &tokio::runtime::Runtime) -> anyhow::Result<()> {
+    let s = open_all(cli, rt)?;
+    let result = rt.block_on(run::run(
+        args,
+        s.settings.clone(),
+        Arc::new(s.llm),
+        s.store.clone(),
+    ));
+    s.store.writer().shutdown(Duration::from_secs(5))?;
+    result
 }
 
 async fn provider_run(svc: &LlmProviderService, cmd: &ProviderCmd) -> anyhow::Result<()> {
@@ -564,6 +776,9 @@ fn main() -> anyhow::Result<()> {
         Command::Provider(cmd) => provider_cmd(&cli, cmd, &rt),
         Command::Chat(args) => chat(&cli, args, &rt),
         Command::Stt(args) => rt.block_on(stt::run(args, &cli.keyring_service)),
+        Command::Tier(cmd) => tier_cmd(&cli, cmd, &rt),
+        Command::Personal(cmd) => personal_cmd(&cli, cmd, &rt),
+        Command::Run(args) => run_cmd(&cli, args, &rt),
     }
 }
 
