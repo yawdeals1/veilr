@@ -8,6 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+# Dev only (A2-08, AUD-009): dump each channel's 16 kHz STT input to WAV. Refused in release builds.
+debug-wav = []
+
 [dependencies]
 veilr-contract.workspace = true
 thiserror.workspace = true

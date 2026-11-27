@@ -30,7 +30,7 @@ Coordinator board for **Track A** only. Track A and Track B run in parallel and 
 ## Progress
 
 - [x] **A1** Overlay spike and app shell (10 issues)
-- [ ] **A2** Audio capture (8 issues)
+- [x] **A2** Audio capture (8 issues)
 - [ ] **A3** VAD, local STT and audio pipeline (6 issues)
 - [ ] **A4** Overlay UI, screen capture and commands (12 issues)
 - [ ] **A5** Packaging, release and verification (8 issues)
@@ -100,28 +100,28 @@ Total: 5 milestones, 44 issues.
 | [#17](https://github.com/yawdeals1/veilr/issues/17) | **A2-07** Pause and resume listening | S | AUD-007, F-AU-08 |
 | [#18](https://github.com/yawdeals1/veilr/issues/18) | **A2-08** Dev-only WAV dump feature | S | AUD-009 |
 
-- [ ] **A2-01 Microphone capture into lock-free ring buffer**
+- [x] **A2-01 Microphone capture into lock-free ring buffer**
   - What: In `veilr-audio`, capture the selected mic (default: Windows default communications device) with `cpal` WASAPI shared mode. The callback pushes into a `ringbuf` holding at least 2 s and never allocates, locks, logs or blocks.
   - Done when: Mic frames flow into the buffer; callback code reviewed for no alloc/lock/log.
-- [ ] **A2-02 WASAPI loopback capture with silence gap-fill**
+- [x] **A2-02 WASAPI loopback capture with silence gap-fill**
   - What: Capture system audio from the selected render endpoint with WASAPI loopback (`wasapi` crate). When nothing is playing, fill timeline gaps with silence so timestamps match wall-clock time.
   - Done when: Loopback records meeting audio; a 60 s gap with no playback keeps timestamps aligned.
-- [ ] **A2-03 Downmix and resample to 16 kHz mono f32**
+- [x] **A2-03 Downmix and resample to 16 kHz mono f32**
   - What: One worker task per channel reads the ring buffer, downmixes and resamples with `rubato`.
   - Done when: Output is 16 kHz mono f32 for 44.1 and 48 kHz inputs (unit test).
-- [ ] **A2-04 Per-channel RMS level events at 10 Hz**
+- [x] **A2-04 Per-channel RMS level events at 10 Hz**
   - What: Compute RMS per channel and emit `audio://levels` at 10 Hz.
   - Done when: Level events arrive at about 10 Hz and track speech.
-- [ ] **A2-05 Device listing, selection and per-channel enable**
+- [x] **A2-05 Device listing, selection and per-channel enable**
   - What: Implement `devices_list`, honour mic/output device ids from settings, and allow each channel to be enabled or disabled.
   - Done when: Switching device in settings switches capture; 'Them only' mode works.
-- [ ] **A2-06 Default-device change and device loss recovery**
+- [x] **A2-06 Default-device change and device loss recovery**
   - What: Detect default-device changes and restart the affected stream within 2 s without ending the session. On device loss show 'disconnected' for that channel and recover when a device returns.
   - Done when: Plug/unplug headphones during capture: no crash, recovers within 2 s.
-- [ ] **A2-07 Pause and resume listening**
+- [x] **A2-07 Pause and resume listening**
   - What: Stop feeding STT for both channels (streams may stay open) and update the header within 200 ms.
   - Done when: Pause hotkey stops transcript growth; header updates within 200 ms.
-- [ ] **A2-08 Dev-only WAV dump feature**
+- [x] **A2-08 Dev-only WAV dump feature**
   - What: Add a `debug-wav` cargo feature (off in release) that writes both channels to WAV for quality checks. Release builds never write audio.
   - Done when: WAVs written only with the feature on; release build has no audio file writes.
 

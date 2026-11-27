@@ -12,6 +12,11 @@ publish = false
 name = "veilr_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Dev only (A2-08, AUD-009): dump both channels' STT input to WAV. `pnpm tauri dev --features debug-wav`.
+# Refused in release builds by veilr-audio.
+debug-wav = ["veilr-audio/debug-wav"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

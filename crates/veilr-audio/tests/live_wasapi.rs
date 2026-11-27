@@ -44,6 +44,26 @@ fn mic_fills_the_ring() {
     assert_eq!(s.reader.dropped(), 0);
 }
 
+/// The default-device poll (A2-06) reports the same endpoint a default open resolves to.
+#[test]
+#[ignore = "needs real audio devices"]
+fn default_device_id_matches_the_opened_stream() {
+    let b = platform();
+    for ep in [Endpoint::Mic, Endpoint::Loopback] {
+        let mut s = b.open(ep, None).expect("open default");
+        let polled = b.default_device_id(ep);
+        println!("{ep:?}: opened {:?}, default {polled:?}", s.device_id);
+        assert!(s.device_id.is_some());
+        assert_eq!(s.device_id, polled);
+        s.handle.stop();
+    }
+    let started = Instant::now();
+    for _ in 0..20 {
+        let _ = b.default_device_id(Endpoint::Mic);
+    }
+    println!("20 default polls took {:?}", started.elapsed());
+}
+
 /// Loopback stays on the wall clock even if nothing is playing (A2-02).
 #[test]
 #[ignore = "needs an output device"]
