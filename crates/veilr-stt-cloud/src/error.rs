@@ -107,7 +107,6 @@ impl SttError {
     }
 
     /// Maps a transport error from `reqwest`.
-    #[allow(dead_code)] // used by the REST engines from B3-07
     pub(crate) fn from_reqwest(e: &reqwest::Error) -> Self {
         let msg = clean_message(&e.to_string());
         if e.is_timeout() {

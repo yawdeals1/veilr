@@ -6,6 +6,9 @@
 //! in as [`veilr_contract::SttInput`], text out as [`veilr_contract::SttEvent`].
 //!
 //! - [`DeepgramEngine`]: live WebSocket streaming with interim results (STT-004).
+//! - [`UtteranceEngine`] over a [`Transcriber`]: buffers each VAD utterance, sends it as
+//!   an in-memory WAV and emits the final text. Transcriber: [`OpenAiTranscriber`]
+//!   (OpenAI, STT-005).
 //! - Failures are shown once per failure streak with the "switch to local
 //!   transcription" action and retried with 1, 2, 4, 8 ... 30 s [`Backoff`] (STT-009).
 //! - `SttConfig::language` is passed to every engine; `""` or `"auto"` lets the
@@ -20,6 +23,8 @@ pub mod backoff;
 pub mod deepgram;
 pub mod error;
 pub mod keys;
+pub mod openai;
+pub mod utterance;
 
 use std::sync::Arc;
 
@@ -27,6 +32,8 @@ pub use backoff::{Backoff, BACKOFF_MAX, BACKOFF_START};
 pub use deepgram::DeepgramEngine;
 pub use error::SttError;
 pub use keys::{KeySource, MemoryKeys, DEEPGRAM_KEY_ID, GEMINI_KEY_ID, GROQ_KEY_ID, OPENAI_KEY_ID};
+pub use openai::OpenAiTranscriber;
+pub use utterance::{Transcriber, UtteranceEngine, UtteranceOptions};
 
 use url::{Host, Url};
 use veilr_contract::{SttEngine, SttEngineId};
@@ -37,9 +44,10 @@ pub fn cloud_engines(
     keys: Arc<dyn KeySource>,
     http: reqwest::Client,
 ) -> Result<Vec<Arc<dyn SttEngine>>, SttError> {
-    // The REST engines (B3-07, B3-08) use `http`.
-    let _ = http;
-    Ok(vec![Arc::new(DeepgramEngine::new(keys)?)])
+    Ok(vec![
+        Arc::new(DeepgramEngine::new(Arc::clone(&keys))?),
+        Arc::new(UtteranceEngine::new(OpenAiTranscriber::openai(keys, http))),
+    ])
 }
 
 /// Credential Manager account holding the key for a cloud engine (`None` for local).
@@ -116,6 +124,29 @@ pub(crate) fn check_ws_url(raw: &str) -> Result<Url, SttError> {
     check_url(raw, "wss", "ws")
 }
 
+/// A REST base URL: `https://`, or `http://` to localhost.
+pub(crate) fn check_rest_url(raw: &str) -> Result<Url, SttError> {
+    check_url(raw, "https", "http")
+}
+
+/// Reads a JSON body (at most `max` bytes); non-2xx becomes [`SttError::Http`].
+pub(crate) async fn read_json(
+    resp: reqwest::Response,
+    max: usize,
+) -> Result<serde_json::Value, SttError> {
+    let status = resp.status();
+    let bytes = resp.bytes().await.map_err(|e| SttError::from_reqwest(&e))?;
+    let body = &bytes[..bytes.len().min(max)];
+    if !status.is_success() {
+        return Err(SttError::http(
+            status.as_u16(),
+            &String::from_utf8_lossy(body),
+        ));
+    }
+    serde_json::from_slice(body)
+        .map_err(|e| SttError::Decode(format!("the response is not valid JSON: {e}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,6 +163,9 @@ mod tests {
 
     #[test]
     fn urls_and_models() {
+        assert!(check_rest_url("https://api.openai.com/v1").is_ok());
+        assert!(check_rest_url("http://127.0.0.1:8080").is_ok());
+        assert!(check_rest_url("http://10.0.0.1/").is_err());
         assert!(check_ws_url("wss://api.deepgram.com/v1/listen").is_ok());
         assert!(check_ws_url("ws://[::1]:9/").is_ok());
         assert!(check_model("whisper-large-v3-turbo").is_ok());
@@ -149,6 +183,6 @@ mod tests {
             .iter()
             .map(|e| e.id())
             .collect();
-        assert_eq!(ids, [SttEngineId::Deepgram]);
+        assert_eq!(ids, [SttEngineId::Deepgram, SttEngineId::OpenAi]);
     }
 }
