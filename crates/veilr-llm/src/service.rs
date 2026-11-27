@@ -173,6 +173,7 @@ impl LlmProviderService {
             messages: vec![ChatMessage::user("Reply with OK.")],
             max_output_tokens: PROBE_MAX_TOKENS,
             temperature: None,
+            conversation_id: None,
         };
         let policy = self.policy(Tier::Fast).await;
         let mut s = stream_with_policy(p, req, policy, CancellationToken::new());

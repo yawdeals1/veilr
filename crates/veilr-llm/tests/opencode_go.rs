@@ -1,0 +1,126 @@
+//! Contract tests for OpenCode Go (B3-01..B3-05: OCG-001 to OCG-012, F-PR-08).
+//!
+//! The JSON fixtures follow the shapes documented at opencode.ai/docs/go (November 2026);
+//! they were not recorded from a live key yet (SRS-B6). Fake keys only.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+mod common;
+
+use common::*;
+use veilr_contract::{ProviderConfig, ProviderKind};
+use veilr_llm::opencode_go::{self, launch_session_id, SESSION_HEADER};
+use veilr_llm::{ApiKey, ChatDelta, ChatRequest, LlmProvider, OpencodeGoProvider, USER_AGENT};
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const KEY: &str = "go-test-000";
+
+fn go_cfg(server: &MockServer) -> ProviderConfig {
+    ProviderConfig {
+        name: "OpenCode Go".into(),
+        ..config("opencode_go", ProviderKind::OpencodeGo, &server.uri(), true)
+    }
+}
+
+fn json_fixture(name: &str) -> serde_json::Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+async fn mount_go(server: &MockServer) {
+    Mock::given(method("POST"))
+        .and(path("/openai/v1/chat/completions"))
+        .respond_with(sse(include_str!("fixtures/opencode_go_text.sse")))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json_fixture("opencode_go_models.json")),
+        )
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/usage"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json_fixture("opencode_go_usage.json")),
+        )
+        .mount(server)
+        .await;
+}
+
+// ---------------------------------------------------------------------------------------
+// B3-01: adapter, URLs and headers (OCG-001, 002, 004, 005, 012)
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn every_request_has_go_url_and_headers() {
+    let server = MockServer::start().await;
+    mount_go(&server).await;
+    let p = OpencodeGoProvider::new(&go_cfg(&server), ApiKey::new(KEY), client()).unwrap();
+
+    let in_thread = ChatRequest {
+        conversation_id: opencode_go::conversation_id(None, Some(veilr_contract::SessionId::new())),
+        ..text_request("go-test-model")
+    };
+    let session = in_thread.conversation_id.clone().unwrap();
+    let items = collect(&p, in_thread).await.unwrap();
+    assert_eq!(text_of(&items), "Hi from Go");
+    assert_eq!(items.last(), Some(&Ok(ChatDelta::Done)));
+    collect(&p, text_request("go-test-model")).await.unwrap();
+    p.list_models().await.unwrap();
+    p.usage().await.unwrap();
+    p.test().await.unwrap();
+
+    let reqs = server.received_requests().await.unwrap();
+    assert_eq!(reqs.len(), 5);
+    let paths: Vec<_> = reqs.iter().map(|r| r.url.path().to_owned()).collect();
+    assert_eq!(
+        paths,
+        [
+            "/openai/v1/chat/completions",
+            "/openai/v1/chat/completions",
+            "/v1/models",
+            "/v1/usage",
+            "/v1/usage"
+        ]
+    );
+    let h = |r: &wiremock::Request, name: &str| {
+        r.headers
+            .get(name)
+            .map(|v| v.to_str().unwrap().to_owned())
+            .unwrap_or_else(|| panic!("{} has no {name}", r.url))
+    };
+    for r in &reqs {
+        assert_eq!(h(r, "authorization"), format!("Bearer {KEY}"), "{}", r.url);
+        assert_eq!(h(r, "user-agent"), USER_AGENT, "{}", r.url);
+        assert!(h(r, "user-agent").starts_with("Veilr/"));
+        assert!(!h(r, SESSION_HEADER).is_empty(), "{}", r.url);
+    }
+    // Conversation id for the session; per-launch id everywhere else.
+    assert_eq!(h(&reqs[0], SESSION_HEADER), session);
+    for r in &reqs[1..] {
+        assert_eq!(h(r, SESSION_HEADER), launch_session_id(), "{}", r.url);
+    }
+    let body: serde_json::Value = serde_json::from_slice(&reqs[0].body).unwrap();
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["model"], "go-test-model");
+}
+
+#[tokio::test]
+async fn provider_for_builds_go_without_a_base_url() {
+    let cfg = ProviderConfig {
+        id: "opencode_go".into(),
+        kind: ProviderKind::OpencodeGo,
+        name: "OpenCode Go".into(),
+        base_url: None,
+        requires_key: true,
+        allow_insecure_http: false,
+    };
+    let p = veilr_llm::provider_for(&cfg, Some(ApiKey::new(KEY)), client()).unwrap();
+    assert_eq!(p.id().as_str(), "opencode_go");
+    assert!(veilr_llm::provider_for(&cfg, None, client()).is_err());
+}

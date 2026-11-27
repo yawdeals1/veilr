@@ -20,6 +20,7 @@
 //! veilr-dev provider list
 //! veilr-dev provider test openai
 //! veilr-dev provider models openai --refresh
+//! veilr-dev provider add opencode_go --kind opencode-go
 //! veilr-dev chat --provider openai --model gpt-5-mini "Say hello"
 //! veilr-dev chat --provider gemini --model gemini-2.5-flash --image shot.png "What is this?"
 //! ```
@@ -97,6 +98,8 @@ enum KindArg {
     Azure,
     /// Any OpenAI-compatible endpoint (Groq, DeepSeek, Ollama, ...).
     OpenaiCompat,
+    /// OpenCode Go (no base URL needed).
+    OpencodeGo,
 }
 
 impl From<KindArg> for ProviderKind {
@@ -107,6 +110,7 @@ impl From<KindArg> for ProviderKind {
             KindArg::Gemini => ProviderKind::Gemini,
             KindArg::Azure => ProviderKind::Azure,
             KindArg::OpenaiCompat => ProviderKind::OpenaiCompat,
+            KindArg::OpencodeGo => ProviderKind::OpencodeGo,
         }
     }
 }
@@ -399,6 +403,7 @@ fn chat_request(args: &ChatArgs) -> anyhow::Result<ChatRequest> {
         messages: vec![msg],
         max_output_tokens: args.max_tokens,
         temperature: args.temperature,
+        conversation_id: None,
     })
 }
 

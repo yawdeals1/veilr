@@ -277,6 +277,7 @@ mod tests {
                 .with_part(ContentPart::image("image/jpeg", vec![255u8, 216, 255]))],
             max_output_tokens: 64,
             temperature: Some(0.4),
+            conversation_id: None,
         };
         assert_eq!(
             AnthropicProvider::request_body(&req),

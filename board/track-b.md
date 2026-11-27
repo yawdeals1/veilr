@@ -132,7 +132,7 @@ Total: 6 milestones, 49 issues.
 | [#68](https://github.com/yawdeals1/veilr/issues/68) | **B3-09** Cloud STT backoff and switch-to-local | S | STT-009, STT-010 |
 | [#69](https://github.com/yawdeals1/veilr/issues/69) | **B3-10** veilr-dev stt command | S | dev tooling |
 
-- [ ] **B3-01 OpenCode Go adapter**
+- [x] **B3-01 OpenCode Go adapter**
   - What: `opencode_go.rs` wraps `openai_compat`: base URL and paths as constants, Bearer auth, Veilr `User-Agent`, `x-opencode-session` (thread id, else session id, else per-launch UUID).
   - Done when: Fixture test asserts headers and URL on every request.
 - [ ] **B3-02 OpenCode Go model list**
