@@ -1,6 +1,7 @@
-//! OpenAI transcription (STT-005), on the shared [utterance path](crate::utterance).
+//! OpenAI transcription (STT-005) and Groq's OpenAI-compatible Whisper endpoint
+//! (STT-006), on the shared [utterance path](crate::utterance).
 //!
-//! Verified against the OpenAI speech-to-text reference in November 2026:
+//! Verified against the OpenAI and Groq speech-to-text references in November 2026:
 //! `POST {base}/audio/transcriptions`, `Authorization: Bearer <key>`, multipart fields
 //! `file` (a `.wav` filename), `model`, `language` (ISO-639-1) and `response_format=json`;
 //! the answer is `{"text": ".."}`. Uploads are capped at 25 MB, far above a 15 s
@@ -15,16 +16,20 @@ use reqwest::multipart::{Form, Part};
 use url::Url;
 use veilr_contract::{SttConfig, SttEngineId};
 
-use crate::keys::{require_key, OPENAI_KEY_ID};
+use crate::keys::{require_key, GROQ_KEY_ID, OPENAI_KEY_ID};
 use crate::utterance::Transcriber;
 use crate::{check_model, check_rest_url, language_code, KeySource, SttError};
 
 /// OpenAI API base.
 pub const OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+/// Groq's OpenAI-compatible API base.
+pub const GROQ_BASE_URL: &str = "https://api.groq.com/openai/v1";
 /// Path of the transcription endpoint, under the base.
 pub const TRANSCRIPTIONS_PATH: &str = "/audio/transcriptions";
 /// OpenAI model used when the settings name none (OpenAI's recommended model).
 pub const OPENAI_DEFAULT_MODEL: &str = "gpt-transcribe";
+/// Groq model used when the settings name none.
+pub const GROQ_DEFAULT_MODEL: &str = "whisper-large-v3-turbo";
 /// Whole-request timeout for one utterance.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Longest response body we read.
@@ -50,6 +55,19 @@ impl OpenAiTranscriber {
             OPENAI_KEY_ID,
             OPENAI_DEFAULT_MODEL,
             OPENAI_BASE_URL,
+            keys,
+            http,
+        )
+    }
+
+    /// Groq, keyed by the `openai_compat:groq` provider's key.
+    pub fn groq(keys: Arc<dyn KeySource>, http: reqwest::Client) -> Self {
+        Self::build(
+            SttEngineId::Groq,
+            "Groq",
+            GROQ_KEY_ID,
+            GROQ_DEFAULT_MODEL,
+            GROQ_BASE_URL,
             keys,
             http,
         )
@@ -206,6 +224,36 @@ mod tests {
         assert!(body.contains("filename=\"utterance.wav\""), "{body}");
         assert!(body.contains("Content-Type: audio/wav"), "{body}");
         assert!(body.contains("RIFF"), "WAV bytes are uploaded");
+    }
+
+    #[tokio::test]
+    async fn groq_fixture_uses_language_field() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/openai/v1/audio/transcriptions"))
+            .and(header("authorization", "Bearer gsk-test-000"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_string(include_str!("../tests/fixtures/groq_transcription.json")),
+            )
+            .mount(&server)
+            .await;
+        let keys = Arc::new(MemoryKeys::new().with(GROQ_KEY_ID, "gsk-test-000"));
+        let t = OpenAiTranscriber::groq(keys, http())
+            .with_base_url(&format!("{}/openai/v1", server.uri()))
+            .unwrap();
+        let cfg = SttConfig {
+            language: "de".into(),
+            ..Default::default()
+        };
+        let text = t
+            .transcribe(crate::audio::wav_16k_mono(&[0.0; 1600]), &cfg)
+            .await
+            .unwrap();
+        assert_eq!(text, "Welcome, let's get started.");
+        let body = body_text(&server.received_requests().await.unwrap()[0]);
+        assert!(body.contains("whisper-large-v3-turbo"), "{body}");
+        assert!(body.contains("name=\"language\"\r\n\r\nde\r\n"), "{body}");
     }
 
     #[tokio::test]
