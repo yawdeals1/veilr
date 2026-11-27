@@ -132,19 +132,19 @@ Total: 6 milestones, 49 issues.
 | [#68](https://github.com/yawdeals1/veilr/issues/68) | **B3-09** Cloud STT backoff and switch-to-local | S | STT-009, STT-010 |
 | [#69](https://github.com/yawdeals1/veilr/issues/69) | **B3-10** veilr-dev stt command | S | dev tooling |
 
-- [ ] **B3-01 OpenCode Go adapter**
+- [x] **B3-01 OpenCode Go adapter**
   - What: `opencode_go.rs` wraps `openai_compat`: base URL and paths as constants, Bearer auth, Veilr `User-Agent`, `x-opencode-session` (thread id, else session id, else per-launch UUID).
   - Done when: Fixture test asserts headers and URL on every request.
-- [ ] **B3-02 OpenCode Go model list**
+- [x] **B3-02 OpenCode Go model list**
   - What: Fetch `/v1/models`, cache 24 h, manual refresh, hide OpenCode-only free models, clear message on 403.
   - Done when: Cache and refresh tested; 403 mapped to a clear error.
 - [ ] **B3-03 OpenCode Go usage and 90% warning**
   - What: Confirm the real `/v1/usage` shape with a live key and record a fixture. Poll per OCG-006; emit warning via `EventSink` at 90%.
   - Done when: Parser tested against the recorded fixture; warning fires at 90%.
-- [ ] **B3-04 Go limit fallback**
+- [x] **B3-04 Go limit fallback**
   - What: Limit error → `RateLimited`; if enabled, retry once on the other tier's non-Go provider and tell the user.
   - Done when: Test: Go 429 falls back once and emits the notice.
-- [ ] **B3-05 Go vision flag and vision check**
+- [x] **B3-05 Go vision flag and vision check**
   - What: Default `vision: false`, user flag, optional check sending a tiny image.
   - Done when: Vision check sets the flag when the model answers correctly.
 - [ ] **B3-06 Deepgram live streaming STT**

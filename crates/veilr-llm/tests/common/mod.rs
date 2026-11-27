@@ -45,6 +45,7 @@ pub fn text_request(model: &str) -> ChatRequest {
         messages: vec![ChatMessage::user("Say hello")],
         max_output_tokens: 32,
         temperature: Some(0.2),
+        conversation_id: None,
     }
 }
 

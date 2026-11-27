@@ -1,0 +1,10 @@
+data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"go-test-model","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"go-test-model","choices":[{"index":0,"delta":{"content":"Hi from"},"finish_reason":null}]}
+
+data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"go-test-model","choices":[{"index":0,"delta":{"content":" Go"},"finish_reason":"stop"}]}
+
+data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"go-test-model","choices":[],"usage":{"prompt_tokens":9,"completion_tokens":3,"total_tokens":12}}
+
+data: [DONE]
+

@@ -421,6 +421,19 @@ impl LlmProvider for OpenAiCompatProvider {
         req: ChatRequest,
         cancel: CancellationToken,
     ) -> Result<BoxStream<'static, Result<ChatDelta, LlmError>>, LlmError> {
+        self.stream_with_headers(req, cancel, &[]).await
+    }
+}
+
+impl OpenAiCompatProvider {
+    /// [`LlmProvider::stream`] with extra headers for this request only (OpenCode Go's
+    /// per-conversation `x-opencode-session`, OCG-005).
+    pub async fn stream_with_headers(
+        &self,
+        req: ChatRequest,
+        cancel: CancellationToken,
+        headers: &[(&str, String)],
+    ) -> Result<BoxStream<'static, Result<ChatDelta, LlmError>>, LlmError> {
         let rb = match self.cfg.routing {
             Routing::Standard => self.request(reqwest::Method::POST, CHAT_PATH),
             Routing::AzureDeployment { api_version } => self
@@ -433,9 +446,12 @@ impl LlmProvider for OpenAiCompatProvider {
                 )
                 .query(&[("api-version", api_version)]),
         };
-        let rb = rb
+        let mut rb = rb
             .header(reqwest::header::ACCEPT, "text/event-stream")
             .json(&self.request_body(&req));
+        for (k, v) in headers {
+            rb = rb.header(*k, v);
+        }
         let resp = send(rb, &cancel).await?;
         Ok(delta_stream(resp.bytes_stream(), OpenAiEventParser, cancel).boxed())
     }
@@ -557,6 +573,7 @@ mod tests {
             ],
             max_output_tokens: 100,
             temperature: Some(0.5),
+            conversation_id: None,
         };
         let b = build_body(&req, MaxTokensField::MaxCompletionTokens, true);
         assert_eq!(
