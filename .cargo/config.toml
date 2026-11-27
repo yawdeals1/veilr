@@ -1,3 +1,18 @@
 # ts-rs writes the generated TypeScript bindings here when `cargo test -p veilr-contract` runs.
 [env]
 TS_RS_EXPORT_DIR = { value = "src/lib/bindings", relative = true }
+
+# whisper.cpp (built by whisper-rs-sys for veilr-stt-local, A3-03). See docs/decisions/whisper.md.
+# - The `cmake` crate replaces CMake's release flags with cc-rs's, which have no /O2, so
+#   whisper.cpp would build unoptimized (about 9x slower). whisper-rs-sys forwards CMAKE_*
+#   variables as defines, and the `cmake` crate keeps a flag variable that is already set.
+# - BLD-002: AVX2 baseline, not the build machine's CPU. With MSVC the default
+#   (GGML_NATIVE=ON) enabled no AVX at all.
+# After changing these, delete target/*/build/whisper-rs-sys-* so CMake reconfigures.
+CMAKE_C_FLAGS_RELEASE = "-nologo -MD -Brepro -W0 /O2 /Ob2 /DNDEBUG"
+CMAKE_CXX_FLAGS_RELEASE = "/utf-8 -nologo -MD -Brepro -W0 /O2 /Ob2 /DNDEBUG"
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"

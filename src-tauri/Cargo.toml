@@ -12,22 +12,38 @@ publish = false
 name = "veilr_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = ["whisper"]
+# Local whisper STT (A3-03). Off only for dev machines without CMake/LLVM: the pipeline then
+# has the cloud mocks only.
+whisper = ["veilr-stt-local/whisper"]
+# Dev only (A2-08, AUD-009): dump both channels' STT input to WAV. `pnpm tauri dev --features debug-wav`.
+# Refused in release builds by veilr-audio.
+debug-wav = ["veilr-audio/debug-wav"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 veilr-contract = { workspace = true, features = ["mock"] }
+veilr-audio = { path = "../crates/veilr-audio" }
+veilr-stt-local = { path = "../crates/veilr-stt-local", default-features = false }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 serde.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "macros"] }
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+async-trait.workspace = true
+tokio = { workspace = true, features = ["full"] }
 
 [lints]
 workspace = true
