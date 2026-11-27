@@ -30,8 +30,8 @@ Coordinator board for **Track B** only. Track B and Track A run in parallel and 
 
 ## Progress
 
-- [ ] **B1** Storage, settings and secrets (5 issues)
-- [ ] **B2** LLM core (10 issues)
+- [x] **B1** Storage, settings and secrets (5 issues)
+- [x] **B2** LLM core (10 issues)
 - [ ] **B3** OpenCode Go and cloud STT (10 issues)
 - [ ] **B4** Context builder, personal context and Assistant (9 issues)
 - [ ] **B5** Sessions, recovery and notes (6 issues)
@@ -51,19 +51,19 @@ Total: 6 milestones, 49 issues.
 | [#48](https://github.com/yawdeals1/veilr/issues/48) | **B1-04** SecretsService with Windows Credential Manager | S | SET-002, CON-07 |
 | [#49](https://github.com/yawdeals1/veilr/issues/49) | **B1-05** veilr-dev CLI skeleton | S | dev tooling |
 
-- [ ] **B1-01 SQLite schema, migrations and FTS**
+- [x] **B1-01 SQLite schema, migrations and FTS**
   - What: In `veilr-store`: `rusqlite` (bundled), WAL, foreign keys, migration runner with `schema_migrations`, v1 schema from SRS §6.2 including FTS5 tables and sync triggers.
   - Done when: Fresh DB migrates to v1; FTS search finds inserted segments and notes.
-- [ ] **B1-02 Single DB writer task with batching**
+- [x] **B1-02 Single DB writer task with batching**
   - What: One task owns the connection and receives writes over `mpsc`; batched transactions committed within 2 s; 3 retries then a persistent warning, in-memory fallback and export offer. Expose `flush()` for the panic hook.
   - Done when: Test shows segments committed within 2 s; simulated write failure triggers fallback.
-- [ ] **B1-03 SettingsService implementation**
+- [x] **B1-03 SettingsService implementation**
   - What: Settings JSON in the `settings` table with schema version, validation, defaults for missing fields, and a `watch` channel for subscribers.
   - Done when: Round-trip test; missing fields get defaults; migration from a v0 fixture.
-- [ ] **B1-04 SecretsService with Windows Credential Manager**
+- [x] **B1-04 SecretsService with Windows Credential Manager**
   - What: `keyring` with service `veilr`, account `<provider_id>`. Key read is crate-private; the UI only ever learns set / not set.
   - Done when: Key saved and read back in an ignored integration test; never appears in DB or logs.
-- [ ] **B1-05 veilr-dev CLI skeleton**
+- [x] **B1-05 veilr-dev CLI skeleton**
   - What: `veilr-dev settings show`, `veilr-dev key set <provider>`, temp app data dir by default.
   - Done when: `cargo run -p veilr-dev -- --help` lists commands; both commands work.
 
@@ -84,34 +84,34 @@ Total: 6 milestones, 49 issues.
 | [#58](https://github.com/yawdeals1/veilr/issues/58) | **B2-09** Test connection, model list and ProviderService | S | LLM-011, F-PR-03, F-PR-04 |
 | [#59](https://github.com/yawdeals1/veilr/issues/59) | **B2-10** Provider contract tests and docs | M | SRS §10.1 |
 
-- [ ] **B2-01 LlmProvider trait and HTTP client**
+- [x] **B2-01 LlmProvider trait and HTTP client**
   - What: In `veilr-llm`: the `LlmProvider` trait (SRS §4.10.1), `ChatRequest`/`ChatMessage`/`ChatDelta`, `reqwest` with rustls + OS certificate store, `HTTPS_PROXY` support.
   - Done when: Trait and types compile with doc comments; client honours proxy env var.
-- [ ] **B2-02 SSE parser**
+- [x] **B2-02 SSE parser**
   - What: SSE parsing with `eventsource-stream`, tested across chunk boundaries.
   - Done when: Tests with events split at every byte boundary pass.
-- [ ] **B2-03 OpenAI-compatible adapter and provider presets**
+- [x] **B2-03 OpenAI-compatible adapter and provider presets**
   - What: One adapter plus config presets for OpenAI, Groq, DeepSeek, Cerebras, Ollama, LM Studio, OpenRouter and custom base URLs. New compat providers need config only. Plain HTTP allowed only for localhost unless the user confirms.
   - Done when: Streams against fixtures; a non-local http URL is refused without confirmation.
-- [ ] **B2-04 Anthropic adapter**
+- [x] **B2-04 Anthropic adapter**
   - What: Messages API streaming with `x-api-key`, `anthropic-version`, image parts.
   - Done when: Fixture tests for text, image and error responses.
-- [ ] **B2-05 Gemini adapter**
+- [x] **B2-05 Gemini adapter**
   - What: `streamGenerateContent?alt=sse` with inline images.
   - Done when: Fixture tests for text, image and error responses.
-- [ ] **B2-06 Azure AI Foundry adapter**
+- [x] **B2-06 Azure AI Foundry adapter**
   - What: Deployment-based URLs with `api-key` header.
   - Done when: Fixture tests pass.
-- [ ] **B2-07 Error mapping, timeouts and retry**
+- [x] **B2-07 Error mapping, timeouts and retry**
   - What: Map errors to `ErrorCode`. Timeouts: connect 10 s, first token 30 s (Smart 60 s), idle 30 s. One retry on 429/5xx before first token, honouring `Retry-After` (else 2 s).
   - Done when: Tests for each error category, each timeout and retry-only-before-first-token.
-- [ ] **B2-08 Cancellation within 200 ms**
+- [x] **B2-08 Cancellation within 200 ms**
   - What: Cancel via `CancellationToken`, dropping the HTTP stream.
   - Done when: Slow mock server test: stream dropped within 200 ms of cancel.
-- [ ] **B2-09 Test connection, model list and ProviderService**
+- [x] **B2-09 Test connection, model list and ProviderService**
   - What: `test()` and `list_models()` per adapter with manual model entry fallback; implement `ProviderService`.
   - Done when: Test connection reports success with latency or the mapped error.
-- [ ] **B2-10 Provider contract tests and docs**
+- [x] **B2-10 Provider contract tests and docs**
   - What: `wiremock` tests with recorded fixtures for every adapter; write `docs/providers.md`.
   - Done when: All adapter contract tests pass in CI with no live keys.
 
