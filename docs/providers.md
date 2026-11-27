@@ -127,7 +127,7 @@ Run `cargo test -p veilr-llm`. No live keys are used in tests or CI; test keys a
 | `tests/cancel.rs` | Raw TCP drip server: cancel and drop close the connection within 200 ms, for every SSE format |
 | `tests/service.rs` | `ProviderService` against the mock and the real SQLite settings store |
 | `tests/fixtures_hygiene.rs` | Fixtures contain nothing key-like, every fixture is valid SSE and JSON, and every adapter has fixtures |
-| `crates/veilr-dev/tests/chat_cli.rs` | `veilr-dev provider add` and `chat` end to end against a mock server |
+| `crates/veilr-dev/tests/chat_cli.rs` | `veilr-dev provider add`, `key set` and `chat` end to end, for every adapter (OpenAI, an OpenAI-compatible preset, Anthropic, Gemini, Azure, keyless local), against mock servers. Keyed cases store the fake key `sk-test-000` under a throwaway Credential Manager service and delete it afterwards (Windows only). |
 
 **Fixture origin.** The files in `crates/veilr-llm/tests/fixtures/` were written by hand from each provider's documented stream format (event names, field names, ordering). They were **not** captured from live traffic. To replace one with a real recording, capture a response with your own key, for example with `curl -N` against the chat endpoint. Strip ids and anything account-specific, keep the event framing exactly as received, and run `cargo test -p veilr-llm --test fixtures_hygiene` before committing.
 
