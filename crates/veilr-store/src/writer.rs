@@ -193,6 +193,24 @@ impl DbWriter {
             .map_err(|_| StoreError::WriterStopped)?
     }
 
+    /// Queues `f` to run on the writer's connection without waiting for it. Never
+    /// blocks, so it is safe from the transcript pipeline. Errors from `f` are logged
+    /// (without data) and otherwise dropped; use [`DbWriter::call`] when the caller needs
+    /// the result.
+    pub fn submit<F>(&self, f: F) -> Result<()>
+    where
+        F: FnOnce(&mut Connection) -> Result<()> + Send + 'static,
+    {
+        let job: Job = Box::new(move |conn| {
+            if let Err(e) = f(conn) {
+                tracing::warn!(error = %e, "a queued database job failed");
+            }
+        });
+        self.tx
+            .send(Op::Job(job))
+            .map_err(|_| StoreError::WriterStopped)
+    }
+
     /// Commits everything queued so far and waits up to `timeout`. Blocking and
     /// allocation-light, so the global panic hook can call it (REL-004).
     ///
