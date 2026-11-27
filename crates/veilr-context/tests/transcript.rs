@@ -52,7 +52,11 @@ fn memory_stays_flat_over_a_three_hour_session() {
     let session = SessionId::new();
     let transcript = Arc::new(TranscriptStore::new());
     let sink = LiveTranscript::new(transcript.clone(), None);
-    let line = "This is a typical spoken sentence that lasts a couple of seconds or so.";
+    // Different words per side, so echo detection leaves them all in context.
+    let line = |channel| match channel {
+        Channel::Them => "This is a typical spoken sentence that lasts a couple of seconds.",
+        Channel::You => "And here is my answer to that, which takes about as long to say.",
+    };
 
     // One final every 2 s on each channel.
     let per_hour = 3_600 / 2;
@@ -61,7 +65,7 @@ fn memory_stays_flat_over_a_three_hour_session() {
     for _hour in 0..3 {
         for i in 0..per_hour {
             for channel in [Channel::Them, Channel::You] {
-                let text = format!("{line} #{i}");
+                let text = format!("{} #{i}", line(channel));
                 sink.push(TranscriptEvent::Final(segment(
                     session, t_ms, channel, &text,
                 )));

@@ -11,7 +11,8 @@
 //! (CTX-004).
 //!
 //! [`LiveTranscript`] is the [`TranscriptSink`] the audio pipeline pushes into: each
-//! final segment is added to the store and queued for persistence, without blocking.
+//! final segment is checked for echo ([`crate::echo`]), added to the store and queued
+//! for persistence, without blocking.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -19,6 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use veilr_contract::{Channel, Segment, SegmentId, SessionId, TranscriptEvent, TranscriptSink};
 use veilr_store::DbWriter;
 
+use crate::echo::{EchoConfig, EchoDetector};
 use crate::tokens;
 
 /// Formats one segment as a transcript line, `[mm:ss] Them: text` (CTX-005). Minutes
@@ -286,12 +288,22 @@ impl TranscriptStore {
 pub trait SegmentPersister: Send + Sync {
     /// Queues a final segment for persistence. Must not block.
     fn persist(&self, seg: Segment);
+    /// Marks already-queued segments as echoes (STT-011). Must not block.
+    fn mark_echo(&self, ids: Vec<SegmentId>);
 }
 
 impl SegmentPersister for DbWriter {
     fn persist(&self, seg: Segment) {
         if let Err(e) = self.write_segment(seg) {
             tracing::error!(error = %e, "could not queue a transcript segment");
+        }
+    }
+
+    fn mark_echo(&self, ids: Vec<SegmentId>) {
+        // Queued behind the segments themselves, so the rows exist by the time it runs.
+        let queued = self.submit(move |conn| veilr_store::segments::mark_echo(conn, &ids));
+        if let Err(e) = queued {
+            tracing::error!(error = %e, "could not queue an echo update");
         }
     }
 }
@@ -304,13 +316,27 @@ impl SegmentPersister for DbWriter {
 pub struct LiveTranscript {
     store: Arc<TranscriptStore>,
     persister: Option<Arc<dyn SegmentPersister>>,
+    echo: Mutex<EchoDetector>,
 }
 
 impl LiveTranscript {
     /// A sink that fills `store` and persists through `persister` (`None` keeps the
     /// transcript in memory only, for the dev CLI and tests).
     pub fn new(store: Arc<TranscriptStore>, persister: Option<Arc<dyn SegmentPersister>>) -> Self {
-        Self { store, persister }
+        Self::with_echo(store, persister, EchoConfig::default())
+    }
+
+    /// Like [`LiveTranscript::new`] with custom echo-detection settings.
+    pub fn with_echo(
+        store: Arc<TranscriptStore>,
+        persister: Option<Arc<dyn SegmentPersister>>,
+        echo: EchoConfig,
+    ) -> Self {
+        Self {
+            store,
+            persister,
+            echo: Mutex::new(EchoDetector::new(echo)),
+        }
     }
 
     /// The store this sink fills.
@@ -318,10 +344,25 @@ impl LiveTranscript {
         &self.store
     }
 
-    fn on_final(&self, seg: Segment) {
+    fn on_final(&self, mut seg: Segment) {
+        let earlier_echoes = {
+            let mut echo = self.echo.lock().unwrap_or_else(|e| e.into_inner());
+            if echo.session() != Some(seg.session_id) {
+                echo.reset(Some(seg.session_id));
+            }
+            let verdict = echo.observe(&seg);
+            seg.is_echo |= verdict.is_echo;
+            verdict.earlier_echoes
+        };
         self.store.insert(seg.clone());
         if let Some(p) = &self.persister {
             p.persist(seg);
+        }
+        if !earlier_echoes.is_empty() {
+            self.store.mark_echo(&earlier_echoes);
+            if let Some(p) = &self.persister {
+                p.mark_echo(earlier_echoes);
+            }
         }
     }
 }
