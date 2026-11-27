@@ -144,6 +144,19 @@ describe("Markdown sanitising (SEC-005)", () => {
     expect(code()).toHaveTextContent("return 42");
   });
 
+  it("keeps a still-open fence as plain text, then highlights it once closed", async () => {
+    const open = "Intro\n\n```python\ndef answer():\n    return 42";
+    const { container, rerender } = render(<Markdown text={open} />);
+    const code = () => container.querySelector("pre code");
+    expect(code()).toHaveAttribute("data-lang", "python");
+    expect(code()).toHaveTextContent("return 42");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(code()?.querySelector("span[style]")).toBeNull();
+
+    rerender(<Markdown text={open + "\n```\n"} />);
+    await waitFor(() => expect(code()?.querySelector("span[style]")).not.toBeNull(), { timeout: 10_000 });
+  });
+
   it("leaves code in an unknown language as plain text", () => {
     const { container } = render(<Markdown text={"```brainfork\n+++.\n```"} />);
     expect(container.querySelector("pre code span")).toBeNull();

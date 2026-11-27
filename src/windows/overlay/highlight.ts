@@ -1,112 +1,145 @@
 /**
  * Code highlighting for model output (F-AI-05), with Shiki.
  *
- * Uses Shiki's JavaScript regex engine (no WebAssembly) and loads each grammar on first
- * use, so the overlay starts without paying for languages it never shows. Tokens are
- * rendered as React elements by the caller; no HTML string is ever produced (SEC-005).
+ * Tokenizing runs in a Web Worker (`highlight.worker.ts`), so loading and compiling a
+ * grammar never blocks the panel; the main thread only draws the tokens, a chunk of lines
+ * at a time (PER-009). Where workers don't exist (tests), the same code runs on the main
+ * thread in one task per chunk. Tokens are rendered as React elements by the caller; no HTML
+ * string is ever produced (SEC-005).
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { createHighlighterCore, type HighlighterCore, type ThemedToken } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import type { ThemedToken } from "shiki/core";
+import { CHUNK_LINES, createTokenizer, resolveLang, type GrammarState, type Tokenizer } from "./shiki";
 
-/** Shiki theme used for code blocks. */
-const THEME = "github-dark-default";
+export { resolveLang };
 
-/** Grammars the overlay can load, by Shiki id. */
-const GRAMMARS: Record<string, () => Promise<unknown>> = {
-  bash: () => import("shiki/langs/bash.mjs"),
-  c: () => import("shiki/langs/c.mjs"),
-  cpp: () => import("shiki/langs/cpp.mjs"),
-  csharp: () => import("shiki/langs/csharp.mjs"),
-  css: () => import("shiki/langs/css.mjs"),
-  go: () => import("shiki/langs/go.mjs"),
-  html: () => import("shiki/langs/html.mjs"),
-  java: () => import("shiki/langs/java.mjs"),
-  javascript: () => import("shiki/langs/javascript.mjs"),
-  json: () => import("shiki/langs/json.mjs"),
-  jsx: () => import("shiki/langs/jsx.mjs"),
-  kotlin: () => import("shiki/langs/kotlin.mjs"),
-  php: () => import("shiki/langs/php.mjs"),
-  powershell: () => import("shiki/langs/powershell.mjs"),
-  python: () => import("shiki/langs/python.mjs"),
-  ruby: () => import("shiki/langs/ruby.mjs"),
-  rust: () => import("shiki/langs/rust.mjs"),
-  scala: () => import("shiki/langs/scala.mjs"),
-  sql: () => import("shiki/langs/sql.mjs"),
-  swift: () => import("shiki/langs/swift.mjs"),
-  tsx: () => import("shiki/langs/tsx.mjs"),
-  typescript: () => import("shiki/langs/typescript.mjs"),
-  yaml: () => import("shiki/langs/yaml.mjs"),
-};
+/** Main thread → worker. */
+export type Request =
+  | { type: "load"; id: string }
+  | { type: "run"; job: number; id: string; code: string }
+  | { type: "cancel"; job: number };
 
-/** Common fence names that aren't Shiki ids. */
-const ALIASES: Record<string, string> = {
-  "c#": "csharp",
-  "c++": "cpp",
-  cs: "csharp",
-  js: "javascript",
-  kt: "kotlin",
-  ps1: "powershell",
-  py: "python",
-  rb: "ruby",
-  rs: "rust",
-  sh: "bash",
-  shell: "bash",
-  ts: "typescript",
-  yml: "yaml",
-  zsh: "bash",
-};
+/** Worker → main thread. */
+export type Reply =
+  | { type: "loaded"; id: string }
+  | { type: "chunk"; job: number; tokens: ThemedToken[][]; last: boolean }
+  | { type: "failed"; job: number };
 
-let highlighter: Promise<HighlighterCore> | null = null;
-let ready: HighlighterCore | null = null;
-const loaded = new Set<string>();
-const loading = new Set<string>();
+type Progress = (chunks: ThemedToken[][][]) => void;
+
 const listeners = new Set<() => void>();
 /** Bumped whenever a grammar finishes loading, so subscribers re-render. */
 let version = 0;
+const loaded = new Set<string>();
+const requested = new Set<string>();
 
-function getHighlighter(): Promise<HighlighterCore> {
-  highlighter ??= createHighlighterCore({
-    themes: [import("shiki/themes/github-dark-default.mjs")],
-    langs: [],
-    engine: createJavaScriptRegexEngine({ forgiving: true }),
-  }).then((h) => (ready = h));
-  return highlighter;
+function markLoaded(id: string) {
+  if (loaded.has(id)) return;
+  loaded.add(id);
+  version += 1;
+  listeners.forEach((l) => l());
 }
 
-/** Maps a fence language (`py`, `C++`, ...) to a grammar id, or `null` if unsupported. */
-export function resolveLang(lang: string | null | undefined): string | null {
-  if (!lang) return null;
-  const l = lang.toLowerCase();
-  const id = ALIASES[l] ?? l;
-  return id in GRAMMARS ? id : null;
+// --- Worker path -------------------------------------------------------------------------
+
+let worker: Worker | null | undefined;
+let nextJob = 1;
+const jobs = new Map<number, { chunks: ThemedToken[][][]; progress: Progress }>();
+
+function getWorker(): Worker | null {
+  if (worker !== undefined) return worker;
+  try {
+    worker =
+      typeof Worker === "undefined"
+        ? null
+        : new Worker(new URL("./highlight.worker.ts", import.meta.url), { type: "module" });
+  } catch {
+    worker = null;
+  }
+  worker?.addEventListener("message", (e: MessageEvent<Reply>) => {
+    const m = e.data;
+    if (m.type === "loaded") return markLoaded(m.id);
+    const job = jobs.get(m.job);
+    if (!job) return;
+    if (m.type === "failed") {
+      jobs.delete(m.job);
+      return;
+    }
+    job.chunks = [...job.chunks, m.tokens];
+    if (m.last) jobs.delete(m.job);
+    job.progress(job.chunks);
+  });
+  return worker;
 }
+
+// --- Main-thread fallback ----------------------------------------------------------------
+
+let local: Tokenizer | null = null;
+
+function runLocally(code: string, id: string, progress: Progress): () => void {
+  const t = (local ??= createTokenizer());
+  if (!t.isLoaded(id)) return () => {};
+  const lines = code.split("\n");
+  const chunks: ThemedToken[][][] = [];
+  let state: GrammarState;
+  let i = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const step = () => {
+    try {
+      const r = t.chunk(lines.slice(i, i + CHUNK_LINES), id, state);
+      state = r.state;
+      chunks.push(r.tokens);
+    } catch {
+      return;
+    }
+    i += CHUNK_LINES;
+    progress(chunks.slice());
+    if (i < lines.length) timer = setTimeout(step, 0);
+  };
+  timer = setTimeout(step, 0);
+  return () => {
+    if (timer) clearTimeout(timer);
+  };
+}
+
+// --- API ---------------------------------------------------------------------------------
 
 function load(id: string): void {
-  const grammar = GRAMMARS[id];
-  if (!grammar || loaded.has(id) || loading.has(id)) return;
-  loading.add(id);
-  getHighlighter()
-    .then((h) => h.loadLanguage(grammar() as Parameters<HighlighterCore["loadLanguage"]>[0]))
-    .then(() => {
-      loaded.add(id);
-      version += 1;
-      listeners.forEach((l) => l());
-    })
-    .catch(() => {
+  if (requested.has(id)) return;
+  requested.add(id);
+  const w = getWorker();
+  if (w) {
+    w.postMessage({ type: "load", id } satisfies Request);
+    return;
+  }
+  (local ??= createTokenizer()).load(id).then(
+    () => markLoaded(id),
+    () => {
       // Highlighting is cosmetic: on failure the block stays plain text.
-    })
-    .finally(() => loading.delete(id));
+    },
+  );
 }
 
-/** Tokens for `code`, or `null` until the grammar has loaded (the caller shows plain text). */
-export function tokenize(code: string, id: string): ThemedToken[][] | null {
-  if (!ready || !loaded.has(id)) return null;
-  try {
-    return ready.codeToTokensBase(code, { lang: id, theme: THEME });
-  } catch {
-    return null;
-  }
+/**
+ * Tokenizes `code` a chunk of lines at a time. After each chunk, calls `progress` with all
+ * chunks so far (earlier chunk arrays keep their identity, so a memoised renderer draws
+ * only the new one). Never calls it if the grammar can't be loaded. Returns a function that
+ * stops the work.
+ */
+export function tokenizeInChunks(code: string, id: string, progress: Progress): () => void {
+  const w = getWorker();
+  if (!w) return runLocally(code, id, progress);
+  const job = nextJob++;
+  jobs.set(job, { chunks: [], progress });
+  w.postMessage({ type: "run", job, id, code } satisfies Request);
+  return () => {
+    if (jobs.delete(job)) w.postMessage({ type: "cancel", job } satisfies Request);
+  };
+}
+
+/** True when highlighting can start for `id` right away. */
+export function canHighlight(id: string): boolean {
+  return getWorker() !== null || loaded.has(id);
 }
 
 function subscribe(l: () => void): () => void {
@@ -116,7 +149,7 @@ function subscribe(l: () => void): () => void {
 
 /**
  * Starts loading the grammar for `id` (if any) and returns a number that changes when a
- * grammar finishes loading, so components re-tokenize then.
+ * grammar finishes loading, so components can highlight then.
  */
 export function useGrammar(id: string | null): number {
   useEffect(() => {

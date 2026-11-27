@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@shikijs/langs-precompiled':
+        specifier: 4.6.0
+        version: 4.6.0
       '@tauri-apps/api':
         specifier: ^2.12.5
         version: 2.12.5
@@ -480,6 +483,10 @@ packages:
 
   '@shikijs/engine-oniguruma@4.6.0':
     resolution: {integrity: sha512-aggd6Q7SuJOXNnsUbfG2XesxBJKBMAw/PDTUo9PyRjMaaJJ2dNrI+q0C+25ARXAK9yLHAlwxc9oRT2u68YKZ7w==}
+    engines: {node: '>=20'}
+
+  '@shikijs/langs-precompiled@4.6.0':
+    resolution: {integrity: sha512-LO4zGfclIlPH/4ec89Ys5+PAPtIAvOEadxKpFbiI87ALvOIMdzCRAaMxnQ2b2GieaElVtOVYOiGdBLaU4dvQLA==}
     engines: {node: '>=20'}
 
   '@shikijs/langs@4.6.0':
@@ -2757,6 +2764,11 @@ snapshots:
     dependencies:
       '@shikijs/types': 4.6.0
       '@shikijs/vscode-textmate': 10.1.0
+
+  '@shikijs/langs-precompiled@4.6.0':
+    dependencies:
+      '@shikijs/types': 4.6.0
+      oniguruma-to-es: 4.3.6
 
   '@shikijs/langs@4.6.0':
     dependencies:

@@ -1,9 +1,13 @@
-import { memo, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import type { Element, ElementContent } from "hast";
-import { resolveLang, tokenize, useGrammar } from "./highlight";
+import type { ThemedToken } from "shiki/core";
+import { parseFence, splitBlocks } from "./blocks";
+import { canHighlight, resolveLang, tokenizeInChunks, useGrammar } from "./highlight";
+
+const preClass = "my-2 overflow-x-auto rounded-md bg-black/40 p-2.5 font-mono text-xs leading-relaxed";
 
 /** Plain text of a hast subtree. */
 function textOf(nodes: ElementContent[]): string {
@@ -20,44 +24,64 @@ function langOf(code: Element): string | null {
   return lang ? lang.slice("language-".length) : null;
 }
 
-/** A fenced code block, highlighted once its grammar has loaded (plain text until then). */
-function CodeBlock({ code, lang }: { code: string; lang: string | null }) {
-  const id = resolveLang(lang);
-  // Re-renders (and re-tokenizes) when a grammar finishes loading. The parent Markdown is
-  // memoised, so this only runs when the text actually changed.
+/** One chunk of highlighted lines. Memoised: each chunk is drawn once. */
+const HighlightedChunk = memo(function HighlightedChunk({ lines }: { lines: ThemedToken[][] }) {
+  return lines.map((line, i) => (
+    <span key={i} className="block min-h-[1lh]">
+      {line.map((t, j) => (
+        <span
+          key={j}
+          style={{
+            color: t.color,
+            fontStyle: t.fontStyle && t.fontStyle & 1 ? "italic" : undefined,
+            fontWeight: t.fontStyle && t.fontStyle & 2 ? "bold" : undefined,
+          }}
+        >
+          {t.content}
+        </span>
+      ))}
+    </span>
+  ));
+});
+
+/**
+ * A fenced code block. Plain text while it is still streaming (`plain`) or its grammar is
+ * loading. Then highlighted a chunk of lines at a time, each in a task of its own, so a
+ * long block never stalls a frame (PER-009); lines not yet highlighted stay plain.
+ */
+function CodeBlock({ code, lang, plain }: { code: string; lang: string | null; plain: boolean }) {
+  const id = plain ? null : resolveLang(lang);
+  // Re-renders when a grammar finishes loading; `ready` then flips on the main-thread path.
   useGrammar(id);
-  const lines = id ? tokenize(code, id) : null;
+  const ready = id !== null && canHighlight(id);
+  const [highlighted, setHighlighted] = useState<{ code: string; chunks: ThemedToken[][][] } | null>(null);
+  useEffect(() => {
+    if (!id || !ready) return;
+    return tokenizeInChunks(code, id, (chunks) => setHighlighted({ code, chunks }));
+  }, [code, id, ready]);
+  const chunks = id && highlighted?.code === code ? highlighted.chunks : [];
+  const done = chunks.reduce((n, c) => n + c.length, 0);
+  const rest = done ? code.split("\n").slice(done).join("\n") : code;
   return (
-    <pre className="my-2 overflow-x-auto rounded-md bg-black/40 p-2.5 font-mono text-xs leading-relaxed">
+    <pre className={preClass}>
       <code data-lang={lang ?? undefined}>
-        {lines
-          ? lines.map((line, i) => (
-              <span key={i} className="block min-h-[1lh]">
-                {line.map((t, j) => (
-                  <span
-                    key={j}
-                    style={{
-                      color: t.color,
-                      fontStyle: t.fontStyle && t.fontStyle & 1 ? "italic" : undefined,
-                      fontWeight: t.fontStyle && t.fontStyle & 2 ? "bold" : undefined,
-                    }}
-                  >
-                    {t.content}
-                  </span>
-                ))}
-              </span>
-            ))
-          : code}
+        {chunks.map((c, i) => (
+          <HighlightedChunk key={i} lines={c} />
+        ))}
+        {rest}
       </code>
     </pre>
   );
 }
 
-const components: Components = {
+/** Element overrides; `plainCode` leaves fenced code unhighlighted (it is still streaming). */
+const makeComponents = (plainCode: boolean): Components => ({
   pre({ node, children }) {
     const code = node?.children.find((c): c is Element => c.type === "element" && c.tagName === "code");
     if (!code) return <pre>{children}</pre>;
-    return <CodeBlock code={textOf(code.children).replace(/\n$/, "")} lang={langOf(code)} />;
+    return (
+      <CodeBlock code={textOf(code.children).replace(/\n$/, "")} lang={langOf(code)} plain={plainCode} />
+    );
   },
   // Links never navigate the overlay webview; the address is shown on hover.
   a({ href, children }) {
@@ -77,7 +101,10 @@ const components: Components = {
   img({ alt }) {
     return alt ? <span className="text-fg-muted">[{alt}]</span> : null;
   },
-};
+});
+
+const components = makeComponents(false);
+const streamingComponents = makeComponents(true);
 
 const prose = [
   "text-sm leading-relaxed break-words",
@@ -91,17 +118,78 @@ const prose = [
   "[&>:first-child]:mt-0 [&>:last-child]:mb-0",
 ].join(" ");
 
+/** Lines per memoised chunk of a streaming code block. */
+const CHUNK_LINES = 64;
+
+const CodeChunk = memo(function CodeChunk({ text }: { text: string }) {
+  return <>{text}</>;
+});
+
+/**
+ * A code block whose fence is still open, rendered without Markdown parsing. The text is
+ * split into memoised chunks of lines, so a frame only updates the last chunk's text node.
+ * Plain text nodes only (SEC-005).
+ */
+function StreamingCode({ code, lang }: { code: string; lang: string | null }) {
+  // Fetch the grammar while the code streams, so it is ready when the fence closes.
+  useGrammar(resolveLang(lang));
+  const rest = code.split("\n");
+  const chunks: string[] = [];
+  for (let i = 0; i < rest.length; i += CHUNK_LINES) {
+    const end = Math.min(i + CHUNK_LINES, rest.length);
+    chunks.push(rest.slice(i, end).join("\n") + (end < rest.length ? "\n" : ""));
+  }
+  return (
+    <pre className={preClass}>
+      <code data-lang={lang ?? undefined}>
+        {chunks.map((c, i) => (
+          <CodeChunk key={i} text={c} />
+        ))}
+      </code>
+    </pre>
+  );
+}
+
+const remarkPlugins = [remarkGfm];
+const rehypePlugins = [rehypeSanitize];
+
+/** One top-level block. Memoised: finished blocks are parsed once, however long the stream. */
+const Block = memo(function Block({ text, open }: { text: string; open: boolean }): ReactNode {
+  // A block that is just a code fence skips Markdown parsing entirely, open or closed.
+  const fence = parseFence(text);
+  if (fence) {
+    return fence.closed ? (
+      <CodeBlock code={fence.code} lang={fence.lang} plain={false} />
+    ) : (
+      <StreamingCode code={fence.code} lang={fence.lang} />
+    );
+  }
+  return (
+    <ReactMarkdown
+      remarkPlugins={remarkPlugins}
+      rehypePlugins={rehypePlugins}
+      components={open ? streamingComponents : components}
+    >
+      {text}
+    </ReactMarkdown>
+  );
+});
+
 /**
  * Model output as Markdown (F-AI-05). Raw HTML in the text is never rendered: react-markdown
  * escapes it and `rehype-sanitize` strips anything unsafe that remains (SEC-005).
- * Memoised, so a parent re-render without new text doesn't re-parse.
+ *
+ * The text is split into top-level blocks and each is parsed on its own, so a stream frame
+ * only re-parses the block that is still growing (PER-009). A code block whose fence is
+ * still open stays plain text until it closes.
  */
 export const Markdown = memo(function Markdown({ text }: { text: string }): ReactNode {
+  const { blocks, openFence } = splitBlocks(text);
   return (
     <div className={prose}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} components={components}>
-        {text}
-      </ReactMarkdown>
+      {blocks.map((b, i) => (
+        <Block key={i} text={b} open={openFence && i === blocks.length - 1} />
+      ))}
     </div>
   );
 });
