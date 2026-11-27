@@ -9,6 +9,7 @@
 //! - [`settings::SqliteSettingsService`] and [`secrets::KeyringSecretsService`] implement
 //!   the contract's `SettingsService` and `SecretsService`.
 //! - [`fts`] runs full-text searches.
+//! - [`personal`] reads and writes personal-context documents (text only).
 //!
 //! [`Store::open`] wires the database part together for an app data directory.
 
@@ -17,6 +18,7 @@ pub mod db;
 pub mod error;
 pub mod fts;
 pub mod migrations;
+pub mod personal;
 pub mod secrets;
 pub mod segments;
 pub mod settings;
