@@ -135,7 +135,7 @@ Total: 6 milestones, 49 issues.
 - [x] **B3-01 OpenCode Go adapter**
   - What: `opencode_go.rs` wraps `openai_compat`: base URL and paths as constants, Bearer auth, Veilr `User-Agent`, `x-opencode-session` (thread id, else session id, else per-launch UUID).
   - Done when: Fixture test asserts headers and URL on every request.
-- [ ] **B3-02 OpenCode Go model list**
+- [x] **B3-02 OpenCode Go model list**
   - What: Fetch `/v1/models`, cache 24 h, manual refresh, hide OpenCode-only free models, clear message on 403.
   - Done when: Cache and refresh tested; 403 mapped to a clear error.
 - [ ] **B3-03 OpenCode Go usage and 90% warning**
