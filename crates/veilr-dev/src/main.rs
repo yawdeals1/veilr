@@ -460,6 +460,12 @@ async fn chat_run(svc: &LlmProviderService, args: &ChatArgs) -> anyhow::Result<(
                 input_tokens,
                 output_tokens,
             }) => usage = Some((input_tokens, output_tokens)),
+            Ok(ChatDelta::FellBack { from, to, model }) => {
+                eprintln!(
+                    "[{}]",
+                    veilr_llm::fallback::fallback_notice(&from, &to, &model)
+                );
+            }
             Ok(ChatDelta::Done) => break,
             Err(e) => {
                 writeln!(out)?;

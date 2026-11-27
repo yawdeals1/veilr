@@ -141,7 +141,7 @@ Total: 6 milestones, 49 issues.
 - [ ] **B3-03 OpenCode Go usage and 90% warning**
   - What: Confirm the real `/v1/usage` shape with a live key and record a fixture. Poll per OCG-006; emit warning via `EventSink` at 90%.
   - Done when: Parser tested against the recorded fixture; warning fires at 90%.
-- [ ] **B3-04 Go limit fallback**
+- [x] **B3-04 Go limit fallback**
   - What: Limit error → `RateLimited`; if enabled, retry once on the other tier's non-Go provider and tell the user.
   - Done when: Test: Go 429 falls back once and emits the notice.
 - [ ] **B3-05 Go vision flag and vision check**

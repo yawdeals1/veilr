@@ -10,19 +10,20 @@ mod common;
 use std::sync::Arc;
 
 use common::*;
+use futures_util::StreamExt;
 use tokio_util::sync::CancellationToken;
 use veilr_contract::mock::{MockSettingsService, RecordingEventSink};
 use veilr_contract::{
     CoreEvent, ErrorCode, ProviderConfig, ProviderKind, ProviderService, SecretsService, Settings,
-    Tiers,
+    SettingsService, Tier, TierConfig, Tiers,
 };
 use veilr_llm::opencode_go::{self, launch_session_id, SESSION_HEADER};
 use veilr_llm::{
-    ApiKey, ChatDelta, ChatRequest, LlmProvider, LlmProviderService, OpencodeGoProvider, UsagePoll,
-    USER_AGENT,
+    ApiKey, ChatDelta, ChatRequest, LlmError, LlmProvider, LlmProviderService, OpencodeGoProvider,
+    UsagePoll, USER_AGENT,
 };
 use veilr_store::KeyringSecretsService;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const KEY: &str = "go-test-000";
@@ -32,6 +33,26 @@ fn go_cfg(server: &MockServer) -> ProviderConfig {
     ProviderConfig {
         name: "OpenCode Go".into(),
         ..config("opencode_go", ProviderKind::OpencodeGo, &server.uri(), true)
+    }
+}
+
+fn backup_cfg(server: &MockServer) -> ProviderConfig {
+    ProviderConfig {
+        name: "Backup".into(),
+        ..config(
+            "openai_compat:backup",
+            ProviderKind::OpenaiCompat,
+            &format!("{}/v1", server.uri()),
+            true,
+        )
+    }
+}
+
+fn tier(provider: &str, model: &str) -> TierConfig {
+    TierConfig {
+        provider: Some(provider.into()),
+        model: model.into(),
+        ..TierConfig::default()
     }
 }
 
@@ -303,4 +324,138 @@ async fn usage_polling_is_quiet_without_go() {
         ErrorCode::NotConfigured
     );
     assert!(sink.events().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------
+// B3-04: limit fallback (OCG-008)
+// ---------------------------------------------------------------------------------------
+
+/// Go answers every chat with 429 (`Retry-After: 0` so the policy retry is instant).
+async fn go_limited() -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/openai/v1/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .insert_header("retry-after", "0")
+                .set_body_json(serde_json::json!({
+                    "type": "error",
+                    "error": {"type": "RateLimitError", "message": "Weekly usage limit reached"}
+                })),
+        )
+        .mount(&server)
+        .await;
+    server
+}
+
+async fn run_tier(svc: &LlmProviderService, t: Tier) -> Vec<Result<ChatDelta, LlmError>> {
+    svc.stream_tier(t, text_request(""), CancellationToken::new())
+        .await
+        .unwrap()
+        .collect()
+        .await
+}
+
+#[tokio::test]
+async fn go_429_falls_back_once_with_a_notice() {
+    let go = go_limited().await;
+    let backup = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(serde_json::json!({"model": "gpt-test"})))
+        .respond_with(sse(include_str!("fixtures/openai_text.sse")))
+        .expect(1)
+        .mount(&backup)
+        .await;
+    let (svc, _, _) = service(
+        vec![go_cfg(&go), backup_cfg(&backup)],
+        Tiers {
+            fast: tier("opencode_go", "go-test-model"),
+            smart: tier("openai_compat:backup", "gpt-test"),
+        },
+    )
+    .await;
+
+    let items = run_tier(&svc, Tier::Fast).await;
+    assert_eq!(
+        items[0],
+        Ok(ChatDelta::FellBack {
+            from: "OpenCode Go".into(),
+            to: "Backup".into(),
+            model: "gpt-test".into()
+        })
+    );
+    assert_eq!(text_of(&items), "Hello, wörld");
+    assert_eq!(items.last(), Some(&Ok(ChatDelta::Done)));
+    let notices = items
+        .iter()
+        .filter(|i| matches!(i, Ok(ChatDelta::FellBack { .. })))
+        .count();
+    assert_eq!(notices, 1);
+    // One request plus the policy's single retry on Go, then exactly one fallback.
+    assert_eq!(go.received_requests().await.unwrap().len(), 2);
+    assert!(
+        veilr_llm::fallback::fallback_notice("OpenCode Go", "Backup", "gpt-test")
+            .contains("usage limit")
+    );
+}
+
+#[tokio::test]
+async fn fallback_happens_only_once() {
+    let go = go_limited().await;
+    let backup = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "0"))
+        .mount(&backup)
+        .await;
+    let (svc, _, _) = service(
+        vec![go_cfg(&go), backup_cfg(&backup)],
+        Tiers {
+            fast: tier("opencode_go", "go-test-model"),
+            smart: tier("openai_compat:backup", "gpt-test"),
+        },
+    )
+    .await;
+    let items = run_tier(&svc, Tier::Fast).await;
+    assert!(matches!(items[0], Ok(ChatDelta::FellBack { .. })));
+    assert_eq!(items.len(), 2, "{items:?}");
+    assert_eq!(
+        items[1].as_ref().unwrap_err().code(),
+        ErrorCode::RateLimited
+    );
+    assert_eq!(go.received_requests().await.unwrap().len(), 2);
+    assert_eq!(backup.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn no_fallback_when_disabled_or_other_tier_is_go() {
+    let go = go_limited().await;
+    let backup = MockServer::start().await;
+    let (svc, settings, _) = service(
+        vec![go_cfg(&go), backup_cfg(&backup)],
+        Tiers {
+            fast: tier("opencode_go", "go-test-model"),
+            smart: tier("openai_compat:backup", "gpt-test"),
+        },
+    )
+    .await;
+    assert!(svc.fallback_for(Tier::Fast).await.is_some());
+    // The non-Go tier never falls back.
+    assert!(svc.fallback_for(Tier::Smart).await.is_none());
+
+    let mut s = settings.get().await;
+    s.opencode_go.fallback_on_limits = false;
+    settings.set(s).await.unwrap();
+    let items = run_tier(&svc, Tier::Fast).await;
+    assert_eq!(items.len(), 1, "{items:?}");
+    let e = items[0].as_ref().unwrap_err();
+    assert_eq!(e.code(), ErrorCode::RateLimited);
+    assert!(backup.received_requests().await.unwrap().is_empty());
+
+    let mut s = settings.get().await;
+    s.opencode_go.fallback_on_limits = true;
+    s.tiers.smart = tier("opencode_go", "other-go-model");
+    settings.set(s).await.unwrap();
+    assert!(svc.fallback_for(Tier::Fast).await.is_none());
 }
