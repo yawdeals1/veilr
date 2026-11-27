@@ -14,12 +14,15 @@
 //! - Adapters: [`openai_compat`] (OpenAI and every compatible endpoint, with presets),
 //!   [`anthropic`], [`gemini`], [`azure`] and [`opencode_go`] (both on top of
 //!   `openai_compat`).
+//! - [`stream_with_fallback`]: one retry on the other tier's provider when OpenCode Go
+//!   hits a limit (OCG-008).
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
 pub mod anthropic;
 pub mod azure;
 pub mod error;
+pub mod fallback;
 pub mod gemini;
 pub mod http;
 pub mod openai_compat;
@@ -32,6 +35,7 @@ pub mod types;
 
 pub use anthropic::AnthropicProvider;
 pub use error::LlmError;
+pub use fallback::{stream_with_fallback, FallbackTarget};
 pub use gemini::GeminiProvider;
 pub use http::{build_client, HttpOptions, USER_AGENT};
 pub use openai_compat::{OpenAiCompatConfig, OpenAiCompatProvider};

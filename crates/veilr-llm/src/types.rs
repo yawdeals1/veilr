@@ -172,6 +172,17 @@ pub enum ChatDelta {
         /// Generated tokens.
         output_tokens: u32,
     },
+    /// The primary provider hit a limit before answering, and the request was re-sent
+    /// once to another provider (OCG-008). Emitted before that provider's first text so
+    /// the UI can tell the user.
+    FellBack {
+        /// Display name of the provider that hit its limit.
+        from: String,
+        /// Display name of the provider now answering.
+        to: String,
+        /// Model now answering.
+        model: String,
+    },
     /// The answer is complete. Always the last item of a successful stream.
     Done,
 }

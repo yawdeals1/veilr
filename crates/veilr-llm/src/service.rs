@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use futures_util::stream::BoxStream;
 use futures_util::StreamExt;
 use tokio_util::sync::CancellationToken;
 use veilr_contract::{
@@ -18,8 +19,9 @@ use veilr_store::KeyringSecretsService;
 use crate::openai_compat::preset;
 use crate::opencode_go::{self, OpencodeGoProvider};
 use crate::{
-    build_client, provider_for, stream_with_policy, validate_base_url, ApiKey, ChatDelta,
-    ChatMessage, ChatRequest, HttpOptions, LlmError, LlmProvider, StreamPolicy,
+    build_client, provider_for, stream_with_fallback, stream_with_policy, validate_base_url,
+    ApiKey, ChatDelta, ChatMessage, ChatRequest, FallbackTarget, HttpOptions, LlmError,
+    LlmProvider, StreamPolicy,
 };
 
 /// How long a fetched model list is reused (OCG-003).
@@ -213,6 +215,79 @@ impl LlmProviderService {
         Ok(Some(usage))
     }
 
+    /// The provider to fall back to when `tier` runs on OpenCode Go and Go hits a limit:
+    /// the other tier's provider, if "fall back on Go limits" is on, the other tier is
+    /// configured and its provider is not also Go (OCG-008).
+    pub async fn fallback_for(&self, tier: Tier) -> Option<FallbackTarget> {
+        let s = self.settings.get().await;
+        if !s.opencode_go.fallback_on_limits {
+            return None;
+        }
+        let (this, other, other_tier) = match tier {
+            Tier::Fast => (&s.tiers.fast, &s.tiers.smart, Tier::Smart),
+            Tier::Smart => (&s.tiers.smart, &s.tiers.fast, Tier::Fast),
+        };
+        let kind_of = |id: Option<&str>| {
+            s.providers
+                .iter()
+                .find(|p| Some(p.id.as_str()) == id)
+                .map(|p| (p.kind, display_name(p).to_owned()))
+        };
+        let (this_kind, _) = kind_of(this.provider.as_deref())?;
+        if this_kind != ProviderKind::OpencodeGo || !other.is_configured() {
+            return None;
+        }
+        let (other_kind, name) = kind_of(other.provider.as_deref())?;
+        if other_kind == ProviderKind::OpencodeGo {
+            return None;
+        }
+        let provider = self.provider(other.provider.as_deref()?).await.ok()?;
+        Some(FallbackTarget {
+            provider,
+            model: other.model.clone(),
+            name,
+            policy: StreamPolicy::for_tier(&s.timeouts, other_tier),
+        })
+    }
+
+    /// Streams `req` on `tier`'s provider and model, with the tier's timeouts and the
+    /// OpenCode Go limit fallback (OCG-008). `req.model` is replaced by the tier's model.
+    /// A fallback shows up as [`ChatDelta::FellBack`] before the fallback's text.
+    pub async fn stream_tier(
+        &self,
+        tier: Tier,
+        mut req: ChatRequest,
+        cancel: CancellationToken,
+    ) -> Result<BoxStream<'static, Result<ChatDelta, LlmError>>, UserError> {
+        let s = self.settings.get().await;
+        let tc = match tier {
+            Tier::Fast => s.tiers.fast.clone(),
+            Tier::Smart => s.tiers.smart.clone(),
+        };
+        let Some(pid) = tc.provider.clone().filter(|_| tc.is_configured()) else {
+            return Err(UserError::new(
+                ErrorCode::NotConfigured,
+                "Choose a provider and model for this tier in Settings.",
+            )
+            .with_action(UserAction::OpenSettings {
+                section: Some(SettingsSection::Models),
+            }));
+        };
+        let cfg = self.config(&pid).await?;
+        let provider = self.provider(&pid).await?;
+        req.model = tc.model;
+        let policy = StreamPolicy::for_tier(&s.timeouts, tier);
+        let fallback = self.fallback_for(tier).await;
+        Ok(stream_with_fallback(
+            provider,
+            display_name(&cfg).to_owned(),
+            req,
+            policy,
+            fallback,
+            cancel,
+        ))
+    }
+
     async fn config(&self, id: &str) -> Result<ProviderConfig, UserError> {
         self.settings
             .get()
@@ -270,7 +345,7 @@ impl LlmProviderService {
         let policy = self.policy(Tier::Fast).await;
         let mut s = stream_with_policy(p, req, policy, CancellationToken::new());
         match s.next().await {
-            Some(Ok(ChatDelta::Text(_) | ChatDelta::Done | ChatDelta::Usage { .. })) => Ok(()),
+            Some(Ok(_)) => Ok(()),
             Some(Err(e)) => Err(e),
             None => Err(LlmError::Decode("the provider sent an empty answer".into())),
         }
