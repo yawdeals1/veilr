@@ -7,20 +7,54 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::*;
-use veilr_contract::{ProviderConfig, ProviderKind};
+use tokio_util::sync::CancellationToken;
+use veilr_contract::mock::{MockSettingsService, RecordingEventSink};
+use veilr_contract::{
+    ErrorCode, ProviderConfig, ProviderKind, ProviderService, SecretsService, Settings, Tiers,
+};
 use veilr_llm::opencode_go::{self, launch_session_id, SESSION_HEADER};
-use veilr_llm::{ApiKey, ChatDelta, ChatRequest, LlmProvider, OpencodeGoProvider, USER_AGENT};
+use veilr_llm::{
+    ApiKey, ChatDelta, ChatRequest, LlmProvider, LlmProviderService, OpencodeGoProvider, USER_AGENT,
+};
+use veilr_store::KeyringSecretsService;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const KEY: &str = "go-test-000";
+const BACKUP_KEY: &str = "sk-test-000";
 
 fn go_cfg(server: &MockServer) -> ProviderConfig {
     ProviderConfig {
         name: "OpenCode Go".into(),
         ..config("opencode_go", ProviderKind::OpencodeGo, &server.uri(), true)
     }
+}
+
+async fn service(
+    providers: Vec<ProviderConfig>,
+    tiers: Tiers,
+) -> (
+    LlmProviderService,
+    Arc<MockSettingsService>,
+    Arc<RecordingEventSink>,
+) {
+    let settings = Arc::new(MockSettingsService::new(Settings {
+        providers,
+        tiers,
+        ..Settings::default()
+    }));
+    let secrets = Arc::new(KeyringSecretsService::in_memory());
+    secrets.set("opencode_go", KEY).await.unwrap();
+    secrets
+        .set("openai_compat:backup", BACKUP_KEY)
+        .await
+        .unwrap();
+    let sink = RecordingEventSink::new();
+    let svc = LlmProviderService::with_client(settings.clone(), secrets, client());
+    (svc, settings, sink)
 }
 
 fn json_fixture(name: &str) -> serde_json::Value {
@@ -123,4 +157,84 @@ async fn provider_for_builds_go_without_a_base_url() {
     let p = veilr_llm::provider_for(&cfg, Some(ApiKey::new(KEY)), client()).unwrap();
     assert_eq!(p.id().as_str(), "opencode_go");
     assert!(veilr_llm::provider_for(&cfg, None, client()).is_err());
+}
+
+// ---------------------------------------------------------------------------------------
+// B3-02: model list, cache, refresh, free models, 403 (OCG-003, OCG-011)
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn model_list_is_cached_hides_free_models_and_refreshes() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json_fixture("opencode_go_models.json")),
+        )
+        .expect(2)
+        .mount(&server)
+        .await;
+    let (svc, _, _) = service(vec![go_cfg(&server)], Tiers::default()).await;
+
+    let first = svc.models("opencode_go", false).await.unwrap();
+    let ids: Vec<_> = first.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["go-test-model", "go-test-vision"],
+        "free model hidden"
+    );
+    assert!(first.iter().all(|m| !m.vision && !m.free));
+    assert_eq!(first[0].context_tokens, Some(262_144));
+    // Cached: no second request.
+    assert_eq!(svc.models("opencode_go", false).await.unwrap(), first);
+    // Refresh bypasses the cache.
+    svc.models("opencode_go", true).await.unwrap();
+}
+
+#[tokio::test]
+async fn forbidden_model_gets_a_clear_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/openai/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({
+            "type": "error",
+            "error": {"type": "ForbiddenError", "message": "Model not available for this client"}
+        })))
+        .mount(&server)
+        .await;
+    let p = OpencodeGoProvider::new(&go_cfg(&server), ApiKey::new(KEY), client()).unwrap();
+    let e = match p
+        .stream(text_request("beam-free"), CancellationToken::new())
+        .await
+    {
+        Err(e) => e,
+        Ok(_) => panic!("expected an error"),
+    };
+    assert_eq!(e.code(), ErrorCode::ModelNotFound);
+    let u = e.to_user_error("OpenCode Go");
+    assert!(
+        u.message.contains("only serves this model inside"),
+        "{}",
+        u.message
+    );
+    assert!(u.message.contains("paid Go model"), "{}", u.message);
+}
+
+#[tokio::test]
+async fn key_without_subscription_is_explained() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/usage"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({
+            "type": "error",
+            "error": {"type": "EntitlementError", "message": "OpenCode Go subscription required."}
+        })))
+        .mount(&server)
+        .await;
+    let (svc, _, _) = service(vec![go_cfg(&server)], Tiers::default()).await;
+    let r = svc.test("opencode_go").await.unwrap();
+    assert!(!r.ok);
+    let e = r.error.unwrap();
+    assert_eq!(e.code, ErrorCode::InvalidKey);
+    assert!(e.message.contains("Go subscription"), "{}", e.message);
 }
