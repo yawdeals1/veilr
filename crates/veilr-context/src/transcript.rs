@@ -75,6 +75,8 @@ impl Default for TranscriptConfig {
 pub struct WindowRead {
     /// Segments in time order. Echo segments are left out (STT-011).
     pub segments: Vec<Segment>,
+    /// Tokens of each segment's line, parallel to `segments`.
+    pub line_tokens: Vec<usize>,
     /// Older segments in the window were left out: by the token cap, or because they
     /// are no longer in memory.
     pub truncated: bool,
@@ -264,6 +266,7 @@ impl TranscriptStore {
 
         let mut used = 0;
         let mut out = Vec::with_capacity(candidates.len());
+        let mut line_tokens = Vec::with_capacity(candidates.len());
         for e in candidates {
             if let Some(cap) = token_cap {
                 if used + e.tokens > cap {
@@ -273,13 +276,64 @@ impl TranscriptStore {
             }
             used += e.tokens;
             out.push(e.seg.clone());
+            line_tokens.push(e.tokens);
         }
         out.reverse();
+        line_tokens.reverse();
         WindowRead {
             segments: out,
+            line_tokens,
             truncated,
             tokens: used,
         }
+    }
+}
+
+/// One formatted transcript line with its token count, as the context builder uses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptLine {
+    /// The line, formatted with [`format_line`].
+    pub text: String,
+    /// Tokens of the line plus its newline.
+    pub tokens: usize,
+}
+
+impl TranscriptLine {
+    /// Formats a segment and counts its tokens.
+    pub fn from_segment(seg: &Segment) -> Self {
+        let text = format_line(seg);
+        let tokens = tokens::count(&text) + 1;
+        Self { text, tokens }
+    }
+
+    /// Formats a list of segments, leaving out echoes (STT-011). Counts tokens for
+    /// each; prefer [`WindowRead::lines`], which reuses the counts made on insert.
+    pub fn from_segments(segments: &[Segment]) -> Vec<Self> {
+        segments
+            .iter()
+            .filter(|s| !s.is_echo)
+            .map(Self::from_segment)
+            .collect()
+    }
+}
+
+impl WindowRead {
+    /// The segments as formatted lines, with the token counts made when they were
+    /// inserted (so building context doesn't tokenise the transcript again, PER-003).
+    pub fn lines(&self) -> Vec<TranscriptLine> {
+        self.segments
+            .iter()
+            .zip(&self.line_tokens)
+            .map(|(s, &tokens)| TranscriptLine {
+                text: format_line(s),
+                tokens,
+            })
+            .collect()
+    }
+
+    /// Whether any returned segment is "Them" speech (MOD-001).
+    pub fn has_them(&self) -> bool {
+        self.segments.iter().any(|s| s.channel == Channel::Them)
     }
 }
 

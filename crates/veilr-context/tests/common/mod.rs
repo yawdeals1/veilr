@@ -40,6 +40,27 @@ pub fn open_store_with_session() -> (tempfile::TempDir, Store, SessionId) {
     (dir, store, session)
 }
 
+/// Loads `tests/fixtures/<name>`: a JSON array of `{ channel, startMs, endMs, text }`.
+pub fn fixture_segments(name: &str, session: SessionId) -> Vec<Segment> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    let raw: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    raw.into_iter()
+        .map(|v| Segment {
+            id: SegmentId::new(),
+            session_id: session,
+            channel: serde_json::from_value(v["channel"].clone()).unwrap(),
+            t_start_ms: v["startMs"].as_u64().unwrap(),
+            t_end_ms: v["endMs"].as_u64().unwrap(),
+            text: v["text"].as_str().unwrap().to_string(),
+            engine: SttEngineId::Deepgram,
+            is_echo: false,
+        })
+        .collect()
+}
+
 /// A segment starting at `t_ms` that lasts 1.5 s.
 pub fn segment(session: SessionId, t_ms: u64, channel: Channel, text: &str) -> Segment {
     Segment {
