@@ -179,19 +179,19 @@ Total: 6 milestones, 49 issues.
 | [#77](https://github.com/yawdeals1/veilr/issues/77) | **B4-08** Say guard when no 'Them' speech | S | MOD-001 |
 | [#78](https://github.com/yawdeals1/veilr/issues/78) | **B4-09** veilr-dev run <mode> | S | dev tooling |
 
-- [ ] **B4-01 Transcript store and TranscriptSink**
+- [x] **B4-01 Transcript store and TranscriptSink**
   - What: In-memory segment list with windowed reads (last N s, last N segments, full) and token cap; `TranscriptSink` impl that persists finals via the DB writer; in-memory window capped for long sessions.
   - Done when: Windowed read tests; memory stays flat in a 3-hour synthetic run.
-- [ ] **B4-02 Echo detection**
+- [x] **B4-02 Echo detection**
   - What: 'You' final vs 'Them' within 2 s with normalised similarity at or above 0.85 → `is_echo`, excluded from AI context.
   - Done when: Unit tests for match, near-miss and timing window.
-- [ ] **B4-03 Prompt templates with snapshots**
+- [x] **B4-03 Prompt templates with snapshots**
   - What: `prompts/*.md` via `include_str!` for Say, Assist, Ask, Recap, Code, Notes, Follow-up, rolling summary and title suggestion. Say gives 1 to 3 ready-to-speak sentences then optional bullet facts.
   - Done when: `insta` snapshots for every assembled prompt.
-- [ ] **B4-04 Context builder and token budgets**
+- [x] **B4-04 Context builder and token budgets**
   - What: Assemble system + personal + transcript (`[mm:ss] Them: ...`) + images + thread + user text. Default windows per mode. Budget per tier with `tiktoken-rs`; trim older transcript → chunks → résumé → profile.
   - Done when: Trim-order tests; build time under 50 ms on a large fixture.
-- [ ] **B4-05 Personal context: profile, résumé and reference docs**
+- [x] **B4-05 Personal context: profile, résumé and reference docs**
   - What: Profile (4,000 chars), résumé upload (PDF/DOCX/TXT/MD, 5 MB, text only stored), up to 10 reference docs (10 MB each), clear message when extraction yields under 100 chars. Implement `PersonalService`.
   - Done when: Parsing tests for each format; scanned PDF fixture shows the message.
 - [ ] **B4-06 Chunking and BM25 relevance**
