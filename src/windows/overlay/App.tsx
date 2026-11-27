@@ -5,6 +5,7 @@ import type { AiRunRequest } from "@/lib/bindings/AiRunRequest";
 import type { OverlayState } from "@/lib/bindings/OverlayState";
 import type { RequestId } from "@/lib/bindings/RequestId";
 import { CaptureWarning } from "./CaptureWarning";
+import { SetupPrompt } from "./SetupPrompt";
 
 /** Placeholder overlay. The real layout arrives in A4-01, the full Ask flow in A4-05. */
 export function App() {
@@ -14,6 +15,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState("");
+  const [setupPrompt, setSetupPrompt] = useState<string | null>(null);
   const buffer = useRef("");
   const askInput = useRef<HTMLInputElement>(null);
 
@@ -24,6 +26,11 @@ export function App() {
       // The Core focuses the window for Ask (OVL-005); the UI focuses the input.
       events.onHotkeyAction(({ action }) => {
         if (action === "ask") setAsking(true);
+      }),
+      // HKY-004: an AI hotkey with no provider configured shows the panel and this prompt.
+      events.onUserError((e) => {
+        if (e.code === "not_configured") setSetupPrompt(e.message);
+        else if (e.code !== "capture_exclusion") setError(e.message);
       }),
     ];
     return () => {
@@ -79,6 +86,16 @@ export function App() {
           )}
         </header>
         {overlay && <CaptureWarning status={overlay.captureExclusion} />}
+        {setupPrompt && (
+          <SetupPrompt
+            message={setupPrompt}
+            onOpenSettings={() => {
+              setSetupPrompt(null);
+              void ipc.windowOpen("settings");
+            }}
+            onDismiss={() => setSetupPrompt(null)}
+          />
+        )}
         <section aria-live="polite" className="min-h-0 flex-1 overflow-auto text-sm whitespace-pre-wrap">
           {text || <span className="text-fg-muted">Press "What should I say?" to stream a mock answer.</span>}
         </section>
