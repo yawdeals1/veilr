@@ -11,7 +11,7 @@
 //!   (OpenAI, STT-005, and Groq, STT-006) and [`GeminiTranscriber`] (STT-006).
 //! - Failures are shown once per failure streak with the "switch to local
 //!   transcription" action and retried with 1, 2, 4, 8 ... 30 s [`Backoff`] (STT-009).
-//! - `SttConfig::language` is passed to every engine; `""` or `"auto"` lets the
+//! - [`SttConfig::language`] is passed to every engine; `""` or `"auto"` lets the
 //!   engine detect it (STT-010).
 //! - Keys come from a [`KeySource`] at request time (Credential Manager in the app).
 //!
@@ -38,7 +38,7 @@ pub use openai::OpenAiTranscriber;
 pub use utterance::{Transcriber, UtteranceEngine, UtteranceOptions};
 
 use url::{Host, Url};
-use veilr_contract::{SttEngine, SttEngineId};
+use veilr_contract::{SttConfig, SttEngine, SttEngineId};
 
 /// Every cloud engine, ready for the STT registry (J-01). `http` should come from
 /// [`veilr_llm::build_client`] so proxies and TLS match the LLM adapters.
@@ -157,6 +157,15 @@ pub(crate) async fn read_json(
         .map_err(|e| SttError::Decode(format!("the response is not valid JSON: {e}")))
 }
 
+/// Engine settings from the user's transcription settings (STT-010).
+pub fn stt_config(s: &veilr_contract::SttSettings) -> SttConfig {
+    SttConfig {
+        language: s.language.clone(),
+        model: s.cloud_model.clone().filter(|m| !m.trim().is_empty()),
+        threads: s.threads,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +178,9 @@ mod tests {
         assert_eq!(language_code("Auto").unwrap(), None);
         assert!(language_code("en&x=1").is_err());
         assert!(language_code(&"a".repeat(17)).is_err());
+        let s = veilr_contract::SttSettings::default();
+        assert_eq!(stt_config(&s).language, "en");
+        assert_eq!(stt_config(&s).model, None);
     }
 
     #[test]

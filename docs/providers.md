@@ -177,3 +177,22 @@ $d = "target\debug\veilr-dev.exe"
 ```
 
 `chat` prints the answer as it streams. It then writes token usage, time to first token and total time to stderr. Errors print the same plain-English message the app shows.
+
+# Cloud speech-to-text (`veilr-stt-cloud`)
+
+All four engines implement the contract's `SttEngine`, one stream per channel. Endpoints, headers and default models are constants at the top of each adapter file. They were checked against the provider docs in November 2026.
+
+| Engine | Adapter | Endpoint | Auth | Key account | Default model |
+|---|---|---|---|---|---|
+| Deepgram (STT-004) | `deepgram.rs` | `wss://api.deepgram.com/v1/listen` (`encoding=linear16`, `sample_rate=16000`, `channels=1`, `interim_results=true`, `punctuate`, `smart_format`, `language`) | `Authorization: Token <key>` | `deepgram` | `nova-3` |
+| OpenAI (STT-005) | `openai.rs` | `POST https://api.openai.com/v1/audio/transcriptions` (multipart WAV) | Bearer | `openai` | `gpt-transcribe` |
+| Groq (STT-006) | `openai.rs` | `POST https://api.groq.com/openai/v1/audio/transcriptions` | Bearer | `openai_compat:groq` | `whisper-large-v3-turbo` |
+| Gemini (STT-006) | `gemini.rs` | `POST .../v1beta/models/{model}:generateContent`, audio as `inlineData` `audio/wav` | `x-goog-api-key` | `gemini` | `gemini-2.5-flash` |
+
+- **Deepgram** streams 16-bit PCM and maps interim results to `Partial` and `is_final` results to `Final`. On a VAD `UtteranceEnd` it sends `Finalize`, and when the stream ends it sends `CloseStream`. After 4 s without audio it sends `KeepAlive` (the server closes after 10 s). Deepgram's timestamps count audio sent on the connection, and a timeline maps them back to session time across gaps. While disconnected, up to 30 s of audio is buffered and replayed after reconnecting. The WebSocket does not go through `HTTPS_PROXY`.
+- **Utterance engines** (OpenAI, Groq, Gemini) buffer frames until `UtteranceEnd`, 15 s of audio (VAD-002) or the end of the stream. They then send the utterance as an in-memory WAV and emit one `Final`. Utterances under 150 ms are skipped. Requests run one at a time, in order, so audio input never waits on the network.
+- **Language** (STT-010): `SttConfig.language` is sent as `language` (Deepgram, Groq, OpenAI whisper/4o models), as `languages[]` (OpenAI `gpt-transcribe`), or in the prompt (Gemini). `""` or `"auto"` means detect; Deepgram then uses `language=multi`.
+- **Failures** (STT-009): the error is emitted once per failure streak, as `SttEvent::Error` with `UserAction::SwitchToLocalStt` and a "Retrying in N s" message. Retries back off at 1, 2, 4, 8, 16, then 30 s. Keys are re-read on every attempt, so a key fixed in Settings is picked up. An utterance is dropped after 5 tries.
+- **Keys** come from a `KeySource`. In the app that is `KeyringSecretsService`, and the OpenAI, Groq and Gemini keys are shared with the LLM providers of the same id.
+- **Tests:** a mock WebSocket server for Deepgram (`tests/deepgram_ws.rs`), `wiremock` fixtures for OpenAI, Groq and Gemini (`tests/fixtures/`), and paused-clock backoff timing tests.
+
