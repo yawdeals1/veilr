@@ -32,8 +32,8 @@ Coordinator board for **Track B** only. Track B and Track A run in parallel and 
 
 - [x] **B1** Storage, settings and secrets (5 issues)
 - [x] **B2** LLM core (10 issues)
-- [ ] **B3** OpenCode Go and cloud STT (10 issues)
-- [ ] **B4** Context builder, personal context and Assistant (9 issues)
+- [x] **B3** OpenCode Go and cloud STT (10 issues)
+- [x] **B4** Context builder, personal context and Assistant (9 issues)
 - [ ] **B5** Sessions, recovery and notes (6 issues)
 - [ ] **B6** Settings, Library and Onboarding windows (9 issues)
 
@@ -138,7 +138,7 @@ Total: 6 milestones, 49 issues.
 - [x] **B3-02 OpenCode Go model list**
   - What: Fetch `/v1/models`, cache 24 h, manual refresh, hide OpenCode-only free models, clear message on 403.
   - Done when: Cache and refresh tested; 403 mapped to a clear error.
-- [ ] **B3-03 OpenCode Go usage and 90% warning**
+- [x] **B3-03 OpenCode Go usage and 90% warning**
   - What: Confirm the real `/v1/usage` shape with a live key and record a fixture. Poll per OCG-006; emit warning via `EventSink` at 90%.
   - Done when: Parser tested against the recorded fixture; warning fires at 90%.
 - [x] **B3-04 Go limit fallback**
@@ -147,19 +147,19 @@ Total: 6 milestones, 49 issues.
 - [x] **B3-05 Go vision flag and vision check**
   - What: Default `vision: false`, user flag, optional check sending a tiny image.
   - Done when: Vision check sets the flag when the model answers correctly.
-- [ ] **B3-06 Deepgram live streaming STT**
+- [x] **B3-06 Deepgram live streaming STT**
   - What: In `veilr-stt-cloud`: one WebSocket per channel, linear16 16 kHz, interim results mapped to `Partial`.
   - Done when: Mock WebSocket server test passes; live test transcribes a WAV.
-- [ ] **B3-07 OpenAI transcription STT**
+- [x] **B3-07 OpenAI transcription STT**
   - What: On `UtteranceEnd`, encode the utterance as WAV, POST, emit `Final`.
   - Done when: Fixture test passes.
-- [ ] **B3-08 Groq and Gemini STT**
+- [x] **B3-08 Groq and Gemini STT**
   - What: Groq (OpenAI-compatible) and Gemini (audio input) on the same utterance path.
   - Done when: Fixture tests pass for both.
-- [ ] **B3-09 Cloud STT backoff and switch-to-local**
+- [x] **B3-09 Cloud STT backoff and switch-to-local**
   - What: Retry with 1, 2, 4, 8 s backoff (max 30 s) and offer a 'switch to local' `UserAction`. Language setting.
   - Done when: Backoff timing tested; error carries the switch action.
-- [ ] **B3-10 veilr-dev stt command**
+- [x] **B3-10 veilr-dev stt command**
   - What: `veilr-dev stt --engine <id> --wav file.wav` runs an engine end to end.
   - Done when: Command prints segments for a fixture WAV.
 
@@ -179,31 +179,31 @@ Total: 6 milestones, 49 issues.
 | [#77](https://github.com/yawdeals1/veilr/issues/77) | **B4-08** Say guard when no 'Them' speech | S | MOD-001 |
 | [#78](https://github.com/yawdeals1/veilr/issues/78) | **B4-09** veilr-dev run <mode> | S | dev tooling |
 
-- [ ] **B4-01 Transcript store and TranscriptSink**
+- [x] **B4-01 Transcript store and TranscriptSink**
   - What: In-memory segment list with windowed reads (last N s, last N segments, full) and token cap; `TranscriptSink` impl that persists finals via the DB writer; in-memory window capped for long sessions.
   - Done when: Windowed read tests; memory stays flat in a 3-hour synthetic run.
-- [ ] **B4-02 Echo detection**
+- [x] **B4-02 Echo detection**
   - What: 'You' final vs 'Them' within 2 s with normalised similarity at or above 0.85 → `is_echo`, excluded from AI context.
   - Done when: Unit tests for match, near-miss and timing window.
-- [ ] **B4-03 Prompt templates with snapshots**
+- [x] **B4-03 Prompt templates with snapshots**
   - What: `prompts/*.md` via `include_str!` for Say, Assist, Ask, Recap, Code, Notes, Follow-up, rolling summary and title suggestion. Say gives 1 to 3 ready-to-speak sentences then optional bullet facts.
   - Done when: `insta` snapshots for every assembled prompt.
-- [ ] **B4-04 Context builder and token budgets**
+- [x] **B4-04 Context builder and token budgets**
   - What: Assemble system + personal + transcript (`[mm:ss] Them: ...`) + images + thread + user text. Default windows per mode. Budget per tier with `tiktoken-rs`; trim older transcript → chunks → résumé → profile.
   - Done when: Trim-order tests; build time under 50 ms on a large fixture.
-- [ ] **B4-05 Personal context: profile, résumé and reference docs**
+- [x] **B4-05 Personal context: profile, résumé and reference docs**
   - What: Profile (4,000 chars), résumé upload (PDF/DOCX/TXT/MD, 5 MB, text only stored), up to 10 reference docs (10 MB each), clear message when extraction yields under 100 chars. Implement `PersonalService`.
   - Done when: Parsing tests for each format; scanned PDF fixture shows the message.
-- [ ] **B4-06 Chunking and BM25 relevance**
+- [x] **B4-06 Chunking and BM25 relevance**
   - What: 500-token chunks with 50 overlap; BM25 via FTS5 picks top 3; global toggle and per-session override.
   - Done when: Ranking test returns the expected chunk for a query.
-- [ ] **B4-07 Assistant service (all modes)**
+- [x] **B4-07 Assistant service (all modes)**
   - What: Mode → tier (Code defaults to Smart), screenshot via injected `ScreenSource` when needed, vision check with switch/text-only/cancel, one request per panel (new cancels old unless follow-up), threads, record each exchange with tokens and latencies.
   - Done when: Tests with mock provider and mock `ScreenSource` for every mode and the cancel rule.
-- [ ] **B4-08 Say guard when no 'Them' speech**
+- [x] **B4-08 Say guard when no 'Them' speech**
   - What: If the window has no 'Them' speech, say so instead of guessing.
   - Done when: Unit test with a You-only transcript.
-- [ ] **B4-09 veilr-dev run <mode>**
+- [x] **B4-09 veilr-dev run <mode>**
   - What: Run any mode from a fixture transcript and an image file used as `ScreenSource`.
   - Done when: Command streams a real answer for each mode.
 

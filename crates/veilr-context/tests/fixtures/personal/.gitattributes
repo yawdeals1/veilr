@@ -1,0 +1,4 @@
+# Byte-exact fixtures: PDFs hold byte offsets, resume.txt keeps its BOM and CRLF.
+*.pdf binary
+*.docx binary
+*.txt binary
