@@ -32,7 +32,7 @@ Coordinator board for **Track B** only. Track B and Track A run in parallel and 
 
 - [x] **B1** Storage, settings and secrets (5 issues)
 - [x] **B2** LLM core (10 issues)
-- [ ] **B3** OpenCode Go and cloud STT (10 issues)
+- [x] **B3** OpenCode Go and cloud STT (10 issues)
 - [ ] **B4** Context builder, personal context and Assistant (9 issues)
 - [ ] **B5** Sessions, recovery and notes (6 issues)
 - [ ] **B6** Settings, Library and Onboarding windows (9 issues)
@@ -138,7 +138,7 @@ Total: 6 milestones, 49 issues.
 - [x] **B3-02 OpenCode Go model list**
   - What: Fetch `/v1/models`, cache 24 h, manual refresh, hide OpenCode-only free models, clear message on 403.
   - Done when: Cache and refresh tested; 403 mapped to a clear error.
-- [ ] **B3-03 OpenCode Go usage and 90% warning**
+- [x] **B3-03 OpenCode Go usage and 90% warning**
   - What: Confirm the real `/v1/usage` shape with a live key and record a fixture. Poll per OCG-006; emit warning via `EventSink` at 90%.
   - Done when: Parser tested against the recorded fixture; warning fires at 90%.
 - [x] **B3-04 Go limit fallback**
@@ -147,19 +147,19 @@ Total: 6 milestones, 49 issues.
 - [x] **B3-05 Go vision flag and vision check**
   - What: Default `vision: false`, user flag, optional check sending a tiny image.
   - Done when: Vision check sets the flag when the model answers correctly.
-- [ ] **B3-06 Deepgram live streaming STT**
+- [x] **B3-06 Deepgram live streaming STT**
   - What: In `veilr-stt-cloud`: one WebSocket per channel, linear16 16 kHz, interim results mapped to `Partial`.
   - Done when: Mock WebSocket server test passes; live test transcribes a WAV.
-- [ ] **B3-07 OpenAI transcription STT**
+- [x] **B3-07 OpenAI transcription STT**
   - What: On `UtteranceEnd`, encode the utterance as WAV, POST, emit `Final`.
   - Done when: Fixture test passes.
-- [ ] **B3-08 Groq and Gemini STT**
+- [x] **B3-08 Groq and Gemini STT**
   - What: Groq (OpenAI-compatible) and Gemini (audio input) on the same utterance path.
   - Done when: Fixture tests pass for both.
-- [ ] **B3-09 Cloud STT backoff and switch-to-local**
+- [x] **B3-09 Cloud STT backoff and switch-to-local**
   - What: Retry with 1, 2, 4, 8 s backoff (max 30 s) and offer a 'switch to local' `UserAction`. Language setting.
   - Done when: Backoff timing tested; error carries the switch action.
-- [ ] **B3-10 veilr-dev stt command**
+- [x] **B3-10 veilr-dev stt command**
   - What: `veilr-dev stt --engine <id> --wav file.wav` runs an engine end to end.
   - Done when: Command prints segments for a fixture WAV.
 

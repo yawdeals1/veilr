@@ -493,7 +493,7 @@ Agents tick boxes here when a milestone's exit criteria pass (individual tasks a
 - [ ] A5 Packaging and verification
 - [x] B1 Storage, settings, secrets
 - [x] B2 LLM core
-- [ ] B3 OpenCode Go and cloud STT
+- [x] B3 OpenCode Go and cloud STT
 - [ ] B4 Context, personal context, Assistant
 - [ ] B5 Sessions, recovery, notes
 - [ ] B6 Settings, Library, Onboarding windows
