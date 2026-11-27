@@ -196,3 +196,13 @@ All four engines implement the contract's `SttEngine`, one stream per channel. E
 - **Keys** come from a `KeySource`. In the app that is `KeyringSecretsService`, and the OpenAI, Groq and Gemini keys are shared with the LLM providers of the same id.
 - **Tests:** a mock WebSocket server for Deepgram (`tests/deepgram_ws.rs`), `wiremock` fixtures for OpenAI, Groq and Gemini (`tests/fixtures/`), and paused-clock backoff timing tests.
 
+```powershell
+$d = "cargo run -q -p veilr-dev --"
+& $d key set deepgram
+& $d stt --engine deepgram --wav call.wav --realtime
+& $d stt --engine openai --wav call.wav --utterance-ms 5000
+& $d stt --engine groq --wav call.wav --language de
+& $d stt --engine gemini --wav call.wav --channel you
+```
+
+`stt` converts any WAV file to 16 kHz mono and feeds it in 100 ms frames. It prints finals as `[start - end] channel: text`, with partials and errors on stderr. `--utterance-ms` imitates VAD markers, and `--key-id` reads the key from another Credential Manager account.
