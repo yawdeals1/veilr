@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use veilr_contract::mock::{
     MockAssistant, MockPersonalService, MockProviderService, MockScreenSource, MockSecretsService,
-    MockSessionService, MockSettingsService,
+    MockSessionService, MockSettingsService, RecordingTranscriptSink,
 };
 use veilr_contract::{
     Assistant, PersonalService, ProviderService, ScreenSource, SecretsService, SessionService,
-    SettingsService,
+    SettingsService, TranscriptSink,
 };
 
 /// Every service the shell talks to, behind contract traits.
@@ -29,6 +29,9 @@ pub struct AppState {
     pub personal: Arc<dyn PersonalService>,
     /// Screenshots (Track A's real implementation arrives in A4-06).
     pub screen: Arc<dyn ScreenSource>,
+    /// Transcript partials and finals from the STT pipeline (A3-05). Track B's sink
+    /// (persist, echo check, context window) replaces the recording mock at J.
+    pub transcript: Arc<dyn TranscriptSink>,
 }
 
 impl AppState {
@@ -42,6 +45,7 @@ impl AppState {
             providers: Arc::new(MockProviderService::default()),
             personal: Arc::new(MockPersonalService::default()),
             screen: Arc::new(MockScreenSource),
+            transcript: RecordingTranscriptSink::new(),
         }
     }
 }
