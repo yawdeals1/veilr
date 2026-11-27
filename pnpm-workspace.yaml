@@ -1,0 +1,8 @@
+# Install scripts pulled in by the E2E tooling (A5-04). None are needed:
+# - edgedriver / geckodriver would download browser drivers; the E2E suite fetches the
+#   msedgedriver that matches the installed WebView2 instead (src-tauri/e2e/fetch-msedgedriver.ps1).
+# - esbuild's script only checks its platform binary, which comes as an optional dependency.
+allowBuilds:
+  edgedriver: false
+  esbuild: false
+  geckodriver: false
