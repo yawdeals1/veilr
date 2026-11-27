@@ -14,11 +14,13 @@ veilr-contract.workspace = true
 veilr-llm = { path = "../veilr-llm" }
 veilr-store = { path = "../veilr-store" }
 async-trait.workspace = true
+futures-util = { version = "0.3.32", default-features = false, features = ["std"] }
 pdf-extract = "0.12.1"
 quick-xml = "0.42.0"
 thiserror.workspace = true
 tiktoken-rs = "0.12.1"
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
+tokio-util.workspace = true
 tracing.workspace = true
 # Reading .docx only: inflate support, nothing else (zopfli is for compressing).
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
