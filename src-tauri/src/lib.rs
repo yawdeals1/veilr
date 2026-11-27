@@ -1,7 +1,7 @@
 //! Veilr app shell.
 //!
 //! **Owner: Track A (Native & Shell).** Window manager, capture exclusion, hotkeys, tray,
-//! audio pipeline and Tauri commands live here. Until the join (plan.md §7) every
+//! audio and transcription pipeline and Tauri commands live here. Until the join (plan.md §7) every
 //! service in [`app_state::AppState`] is a mock from `veilr-contract`.
 
 pub mod ai;
@@ -10,6 +10,7 @@ pub mod audio;
 pub mod commands;
 pub mod events;
 pub mod hotkeys;
+pub mod stt;
 pub mod tray;
 pub mod wm;
 
@@ -50,6 +51,9 @@ pub fn run() {
             commands::listening_get,
             commands::listening_set,
             commands::window_open,
+            commands::stt_models_list,
+            commands::stt_model_download,
+            commands::stt_model_delete,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

@@ -8,8 +8,41 @@ repository.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+default = ["whisper"]
+# The whisper.cpp engine (A3-03). Needs CMake, MSVC and LLVM to build; see docs/decisions/whisper.md.
+whisper = ["dep:whisper-rs", "dep:num_cpus"]
+# A3-06: transcribe WAV fixtures with real model files. See tests/whisper_fixtures.rs.
+whisper-fixture-tests = ["whisper"]
+
 [dependencies]
 veilr-contract.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["sync", "rt", "fs", "io-util", "time", "macros"] }
+tokio-util.workspace = true
+# Model downloads (STT-003): rustls with the OS certificate store, ring provider (MSVC only).
+reqwest = { version = "0.13.5", default-features = false, features = [
+  "rustls-no-provider",
+  "http2",
+  "system-proxy",
+] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# SEC-006: model checksums.
+sha2 = "0.10.9"
+# STT-001: whisper.cpp, statically linked. Unlicense.
+whisper-rs = { version = "0.16", features = ["tracing_backend"], optional = true }
+num_cpus = { version = "1.17", optional = true }
+
+[dev-dependencies]
+veilr-contract = { workspace = true, features = ["mock"] }
+tokio = { workspace = true, features = ["full"] }
+tempfile = "3.27.0"
+wiremock = "0.6.5"
+hound = "3.5"
+# Fixture tests run Silero VAD in front of whisper (Track A crate).
+veilr-audio = { path = "../veilr-audio" }
 
 [lints]
 workspace = true
