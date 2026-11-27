@@ -5,11 +5,46 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-rust-version.workspace = true
+# veilr-llm / veilr-store (rusqlite >= 0.41) need Rust 1.89.
+rust-version = "1.89"
 publish = false
 
 [dependencies]
 veilr-contract.workspace = true
+async-trait.workspace = true
+base64 = "0.22.1"
+futures-util = { version = "0.3.32", default-features = false, features = ["std", "sink"] }
+# Same TLS setup as veilr-llm (rustls + ring + OS certificate store); `multipart` for
+# the transcription uploads.
+reqwest = { version = "0.13.5", default-features = false, features = [
+  "rustls-no-provider",
+  "http2",
+  "charset",
+  "system-proxy",
+  "json",
+  "multipart",
+] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7.1"
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "macros", "rt", "sync"] }
+# We pass our own rustls connector (platform verifier); the native-roots feature only
+# switches rustls support on in tungstenite.
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
+  "connect",
+  "handshake",
+  "rustls-tls-native-roots",
+] }
+tracing.workspace = true
+url = "2.5.9"
+veilr-llm = { path = "../veilr-llm" }
+veilr-store = { path = "../veilr-store" }
+zeroize = "1.9.2"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util", "net"] }
+wiremock = "0.6.5"
 
 [lints]
 workspace = true
