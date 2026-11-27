@@ -253,7 +253,7 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Mutex;
     use tokio::time::Instant;
-    use veilr_contract::AudioFrame;
+    use veilr_contract::{AudioFrame, UserAction};
 
     /// Fails the first `fail` calls with a network error, then returns "hello N".
     struct Flaky {
@@ -302,6 +302,83 @@ mod tests {
             samples: vec![0.1; (ms * SAMPLES_PER_MS) as usize],
             t_ms,
         })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stt_009_backoff_timing_and_switch_action() {
+        let flaky = Arc::new(Flaky::new(4));
+        let engine = UtteranceEngine::new(Arc::clone(&flaky));
+        let mut s = engine
+            .start(Channel::Them, SttConfig::default())
+            .await
+            .unwrap();
+        s.audio_tx.send(frame(1000, 500)).await.unwrap();
+        s.audio_tx
+            .send(SttInput::UtteranceEnd { t_end_ms: 1600 })
+            .await
+            .unwrap();
+        drop(s.audio_tx);
+
+        // One error for the whole streak, carrying the one-click fix.
+        let Some(SttEvent::Error(e)) = s.events_rx.recv().await else {
+            panic!("expected an error first");
+        };
+        assert_eq!(e.code, ErrorCode::Network);
+        assert_eq!(e.action, Some(UserAction::SwitchToLocalStt));
+        assert!(e.message.contains("Retrying in 1 s"), "{}", e.message);
+
+        let ev = s.events_rx.recv().await.unwrap();
+        assert_eq!(
+            ev,
+            SttEvent::Final {
+                channel: Channel::Them,
+                text: "hello 4".into(),
+                t_start_ms: 1000,
+                t_end_ms: 1600,
+            }
+        );
+        assert!(s.events_rx.recv().await.is_none(), "stream closes");
+
+        let at = flaky.at.lock().unwrap().clone();
+        let gaps: Vec<u64> = at.windows(2).map(|w| (w[1] - w[0]).as_secs()).collect();
+        assert_eq!(gaps, [1, 2, 4, 8]);
+        // 500 ms at 16 kHz, 16-bit, plus the 44-byte header.
+        assert_eq!(flaky.sizes.lock().unwrap()[0], 44 + 16_000);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn utterance_dropped_after_max_attempts_and_backoff_carries_over() {
+        let flaky = Arc::new(Flaky::new(3));
+        let opts = UtteranceOptions {
+            max_attempts: 2,
+            ..Default::default()
+        };
+        let engine = UtteranceEngine::with_options(Arc::clone(&flaky), opts);
+        let mut s = engine
+            .start(Channel::You, SttConfig::default())
+            .await
+            .unwrap();
+        for (t, end) in [(0, 400), (1000, 1400)] {
+            s.audio_tx.send(frame(t, 400)).await.unwrap();
+            s.audio_tx
+                .send(SttInput::UtteranceEnd { t_end_ms: end })
+                .await
+                .unwrap();
+        }
+        drop(s.audio_tx);
+        assert!(matches!(s.events_rx.recv().await, Some(SttEvent::Error(_))));
+        // First utterance: calls 0, 1 fail -> dropped. Second: call 2 fails, 3 works.
+        let Some(SttEvent::Final {
+            text, t_start_ms, ..
+        }) = s.events_rx.recv().await
+        else {
+            panic!("expected a final");
+        };
+        assert_eq!((text.as_str(), t_start_ms), ("hello 3", 1000));
+        assert!(s.events_rx.recv().await.is_none());
+        let at = flaky.at.lock().unwrap().clone();
+        let gaps: Vec<u64> = at.windows(2).map(|w| (w[1] - w[0]).as_secs()).collect();
+        assert_eq!(gaps, [1, 2, 4]);
     }
 
     #[tokio::test(start_paused = true)]
