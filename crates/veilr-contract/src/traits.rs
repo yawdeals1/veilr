@@ -112,6 +112,17 @@ pub trait SessionService: Send + Sync {
     async fn export(&self, id: SessionId, opts: ExportOpts) -> Result<PathBuf, UserError>;
     /// Delete all data (SES-009).
     async fn wipe_all(&self, include_models: bool) -> Result<(), UserError>;
+    /// Generate an ended session's notes again, in the background, for example after
+    /// they failed (SES-004). `notes://ready` follows when they are stored.
+    ///
+    /// The default says regenerating isn't available, for services that can't.
+    async fn regenerate_notes(&self, id: SessionId) -> Result<(), UserError> {
+        let _ = id;
+        Err(UserError::new(
+            crate::ErrorCode::Internal,
+            "Regenerating notes isn't available in this build of Veilr.",
+        ))
+    }
 }
 
 /// Settings storage. Track B implements.
