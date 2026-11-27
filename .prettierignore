@@ -7,3 +7,5 @@ src/lib/bindings
 src-tauri/gen
 src-tauri/target
 *.md
+# Local design-hook cache (not project code)
+.impeccable

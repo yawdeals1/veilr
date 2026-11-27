@@ -1,67 +1,67 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Badge, Button, Card, Input } from "@/components/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Card } from "@/components/ui";
 import { asUserError, events, ipc } from "@/lib/ipc";
-import type { AiRunRequest } from "@/lib/bindings/AiRunRequest";
+import type { GoUsageEvent } from "@/lib/bindings/GoUsageEvent";
 import type { ListeningState } from "@/lib/bindings/ListeningState";
 import type { OverlayState } from "@/lib/bindings/OverlayState";
-import type { RequestId } from "@/lib/bindings/RequestId";
+import type { SessionSummary } from "@/lib/bindings/SessionSummary";
+import { ActionBar, AskForm, FollowUpForm } from "./ActionBar";
 import { CaptureWarning } from "./CaptureWarning";
+import { Header } from "./Header";
+import { copyText, isListening } from "./labels";
+import { ResponseView } from "./ResponseView";
 import { SetupPrompt } from "./SetupPrompt";
+import { TranscriptView } from "./Transcript";
+import { useAssistant } from "./useAssistant";
+import { useTranscript } from "./useTranscript";
 
-const isListening = (s: ListeningState) => s.mic === "listening" || s.system === "listening";
-const isOpen = (s: ListeningState) => [s.mic, s.system].some((c) => c === "listening" || c === "paused");
-
-/** Header indicator for pause/resume (F-AU-08) and per-channel device loss (REL-002). */
-function ListeningIndicator({ state }: { state: ListeningState }) {
-  const lost = (
-    [
-      ["You", state.mic],
-      ["Them", state.system],
-    ] as const
-  ).filter(([, c]) => c === "disconnected");
+/** True when a key event comes from a text field (where Ctrl+C / Esc keep their usual meaning). */
+function inTextField(target: EventTarget | null): boolean {
   return (
-    <>
-      {isListening(state) ? (
-        <Badge tone="success">listening</Badge>
-      ) : (
-        isOpen(state) && (
-          <Badge tone="warning" title="Nothing is sent for transcription. Press Ctrl+Shift+L to resume.">
-            paused
-          </Badge>
-        )
-      )}
-      {lost.map(([who]) => (
-        <Badge key={who} tone="danger" title="Reconnect the device. Veilr picks it up again on its own.">
-          {who}: disconnected
-        </Badge>
-      ))}
-    </>
+    target instanceof HTMLElement &&
+    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
   );
 }
 
-/** Placeholder overlay. The real layout arrives in A4-01, the full Ask flow in A4-05. */
+/**
+ * The overlay panel (PRD §7.1). Expanded: header, response, transcript, action bar with
+ * Ask. Compact: header and response only; the Ask hotkey still brings up the input.
+ */
 export function App() {
   const [overlay, setOverlay] = useState<OverlayState | null>(null);
   const [listening, setListening] = useState<ListeningState | null>(null);
-  const [text, setText] = useState("");
-  const [requestId, setRequestId] = useState<RequestId | null>(null);
+  const [session, setSession] = useState<SessionSummary | null>(null);
+  const [goUsage, setGoUsage] = useState<GoUsageEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [question, setQuestion] = useState("");
   const [setupPrompt, setSetupPrompt] = useState<string | null>(null);
-  const buffer = useRef("");
+  /** Ask input shown in compact layout after the Ask hotkey. */
+  const [asking, setAsking] = useState(false);
+  const [focusAsk, setFocusAsk] = useState(0);
   const askInput = useRef<HTMLInputElement>(null);
+  const assistant = useAssistant();
+  const transcript = useTranscript(session?.id ?? null);
+  const { cancel } = assistant;
+
+  const fail = useCallback((e: unknown) => setError(asUserError(e).message), []);
 
   useEffect(() => {
-    ipc.overlayGet().then(setOverlay, (e) => setError(asUserError(e).message));
-    ipc.listeningGet().then(setListening, (e) => setError(asUserError(e).message));
+    ipc.overlayGet().then(setOverlay, fail);
+    ipc.listeningGet().then(setListening, fail);
+    ipc.sessionActive().then(setSession, fail);
     const offs = [
       events.onOverlayState(setOverlay),
       // AUD-007: the header follows pause/resume and device loss as soon as the Core emits.
       events.onListeningState(setListening),
-      // The Core focuses the window for Ask (OVL-005); the UI focuses the input.
+      events.onSessionState(setSession),
+      events.onGoUsage(setGoUsage),
       events.onHotkeyAction(({ action }) => {
-        if (action === "ask") setAsking(true);
+        // The Core focuses the window for Ask (OVL-005); the UI focuses the input.
+        if (action === "ask") {
+          setAsking(true);
+          setFocusAsk((n) => n + 1);
+        }
+        // Ctrl+Shift+X is global; it also stops a request this panel started (F-AI-07).
+        if (action === "cancel") cancel();
       }),
       // HKY-004: an AI hotkey with no provider configured shows the panel and this prompt.
       events.onUserError((e) => {
@@ -70,124 +70,110 @@ export function App() {
       }),
     ];
     return () => {
-      offs.forEach((off) => off.then((f) => f()));
+      offs.forEach((off) => void off.then((f) => f()));
     };
-  }, []);
+  }, [cancel, fail]);
 
   useEffect(() => {
-    if (asking) askInput.current?.focus();
-  }, [asking]);
+    if (focusAsk) askInput.current?.focus();
+  }, [focusAsk]);
 
-  const run = async (req: AiRunRequest) => {
-    buffer.current = "";
-    setText("");
-    setError(null);
-    try {
-      const { requestId: id } = await ipc.aiRun(req, (ev) => {
-        if (ev.type === "delta") {
-          buffer.current += ev.text;
-          setText(buffer.current);
-        } else if (ev.type === "error") {
-          setError(ev.message);
+  const last = assistant.exchanges[assistant.exchanges.length - 1];
+  const lastText = last && !assistant.running ? last.text : "";
+
+  // Panel-local keys: Esc cancels (F-AI-07); Ctrl+C with nothing selected copies the
+  // latest response (F-AI-08). Ctrl+Shift+X here only matters in a browser, where the
+  // global shortcut doesn't exist.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (e.key === "Escape" && !inTextField(e.target)) {
+        cancel();
+      } else if (e.ctrlKey && e.shiftKey && key === "x") {
+        e.preventDefault();
+        cancel();
+      } else if (e.ctrlKey && !e.shiftKey && !e.altKey && key === "c" && !inTextField(e.target)) {
+        if (lastText && !window.getSelection()?.toString()) {
+          e.preventDefault();
+          void copyText(lastText);
         }
-        if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") setRequestId(null);
-      });
-      setRequestId(id);
-    } catch (e) {
-      setError(asUserError(e).message);
-    }
-  };
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cancel, lastText]);
 
-  const submitAsk = (e: FormEvent) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (!q) return;
-    setQuestion("");
-    setAsking(false);
-    void run({ mode: "ask", text: q });
+  const compact = overlay?.layout === "compact";
+  const canFollowUp = !!assistant.threadId && last?.state === "done";
+
+  const askProps = {
+    inputRef: askInput,
+    onSubmit: (req: Parameters<typeof assistant.run>[0]) => {
+      setAsking(false);
+      assistant.run(req);
+    },
+    onEscape: () => {
+      setAsking(false);
+      askInput.current?.blur();
+    },
   };
 
   return (
     <main className="h-full p-2">
-      <Card translucent className="flex h-full flex-col gap-3 p-3">
-        <header data-tauri-drag-region className="flex cursor-move items-center gap-2 select-none">
-          <span data-tauri-drag-region className="text-sm font-semibold">
-            Veilr
-          </span>
-          {overlay && <Badge tone="accent">{overlay.tier}</Badge>}
-          {listening && <ListeningIndicator state={listening} />}
-          {overlay?.clickThrough && (
-            <Badge tone="warning" title="Clicks pass through the panel. Press Ctrl+Shift+T to turn this off.">
-              click-through
-            </Badge>
-          )}
-        </header>
+      <Card translucent className="flex h-full flex-col gap-2 p-3">
+        <Header
+          overlay={overlay}
+          listening={listening}
+          session={session}
+          goUsage={goUsage}
+          onToggleListening={() => {
+            if (!listening) return;
+            const resume = !isListening(listening);
+            ipc.listeningSet(resume, resume).then(setListening, fail);
+          }}
+          onToggleLayout={() =>
+            ipc
+              .overlaySet({ clickThrough: null, opacity: null, layout: compact ? "expanded" : "compact" })
+              .then(setOverlay, fail)
+          }
+          onOpenSettings={() => void ipc.windowOpen("settings").catch(fail)}
+          onOpenLibrary={() => void ipc.windowOpen("library").catch(fail)}
+        />
         {overlay && <CaptureWarning status={overlay.captureExclusion} />}
         {setupPrompt && (
           <SetupPrompt
             message={setupPrompt}
             onOpenSettings={() => {
               setSetupPrompt(null);
-              void ipc.windowOpen("settings");
+              void ipc.windowOpen("settings").catch(fail);
             }}
             onDismiss={() => setSetupPrompt(null)}
           />
         )}
-        <section aria-live="polite" className="min-h-0 flex-1 overflow-auto text-sm whitespace-pre-wrap">
-          {text || <span className="text-fg-muted">Press "What should I say?" to stream a mock answer.</span>}
-        </section>
         {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-        {asking && (
-          <form onSubmit={submitAsk}>
-            <Input
-              ref={askInput}
-              aria-label="Ask anything"
-              placeholder="Ask anything, then press Enter"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setAsking(false);
-              }}
-            />
-          </form>
-        )}
-        <footer className="flex flex-wrap gap-2">
-          <Button variant="primary" size="sm" onClick={() => run({ mode: "say" })}>
-            What should I say?
-          </Button>
-          {requestId && (
-            <Button size="sm" onClick={() => ipc.aiCancel(requestId)}>
-              Cancel
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-md bg-danger/10 px-2.5 py-1.5 text-xs text-danger"
+          >
+            <p className="flex-1">{error}</p>
+            <Button variant="ghost" size="sm" className="h-5 px-1.5" onClick={() => setError(null)}>
+              Dismiss
             </Button>
-          )}
-          <span className="flex-1" />
-          {listening && isOpen(listening) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Ctrl+Shift+L"
-              onClick={() => {
-                const resume = !isListening(listening);
-                ipc.listeningSet(resume, resume).then(setListening, (e) => setError(asUserError(e).message));
-              }}
-            >
-              {isListening(listening) ? "Pause" : "Resume"}
-            </Button>
-          )}
-          <Button variant="ghost" size="sm" onClick={() => ipc.windowOpen("settings")}>
-            Settings
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => ipc.windowOpen("library")}>
-            Library
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => ipc.windowOpen("onboarding")}>
-            Setup
-          </Button>
-        </footer>
+          </div>
+        )}
+        <ResponseView
+          exchanges={assistant.exchanges}
+          onCancel={assistant.cancel}
+          onRetry={assistant.retry}
+          placeholder="Press Say for a suggested reply, or ask anything below."
+        />
+        {canFollowUp && <FollowUpForm onSubmit={assistant.followUp} />}
+        {!compact && <TranscriptView lines={transcript} />}
+        {compact ? (
+          asking && <AskForm {...askProps} />
+        ) : (
+          <ActionBar onRun={(mode) => assistant.run({ mode })} {...askProps} />
+        )}
       </Card>
     </main>
   );
