@@ -12,37 +12,44 @@
 //!   Credential Manager, "Test connection", cached model lists).
 //! - [`sse`]: SSE framing and the per-adapter event parser hook (LLM-002).
 //! - Adapters: [`openai_compat`] (OpenAI and every compatible endpoint, with presets),
-//!   [`anthropic`], [`gemini`], [`azure`] (on top of `openai_compat`).
+//!   [`anthropic`], [`gemini`], [`azure`] and [`opencode_go`] (both on top of
+//!   `openai_compat`).
+//! - [`stream_with_fallback`]: one retry on the other tier's provider when OpenCode Go
+//!   hits a limit (OCG-008).
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
 pub mod anthropic;
 pub mod azure;
 pub mod error;
+pub mod fallback;
 pub mod gemini;
 pub mod http;
 pub mod openai_compat;
+pub mod opencode_go;
 pub mod policy;
 pub mod provider;
 pub mod service;
 pub mod sse;
 pub mod types;
+pub mod vision;
 
 pub use anthropic::AnthropicProvider;
 pub use error::LlmError;
+pub use fallback::{stream_with_fallback, FallbackTarget};
 pub use gemini::GeminiProvider;
 pub use http::{build_client, HttpOptions, USER_AGENT};
 pub use openai_compat::{OpenAiCompatConfig, OpenAiCompatProvider};
+pub use opencode_go::OpencodeGoProvider;
 pub use policy::{stream_with_policy, StreamPolicy};
 pub use provider::{validate_base_url, ApiKey, LlmProvider};
-pub use service::LlmProviderService;
+pub use service::{LlmProviderService, UsagePoll};
 pub use types::{ChatDelta, ChatMessage, ChatRequest, ContentPart, ProviderId, Role};
 
 use std::sync::Arc;
 use veilr_contract::{ProviderConfig, ProviderKind};
 
-/// Builds the adapter for a stored provider config. OpenCode Go (B3) is not wired yet
-/// and returns [`LlmError::Config`].
+/// Builds the adapter for a stored provider config.
 pub fn provider_for(
     cfg: &ProviderConfig,
     key: Option<ApiKey>,
@@ -60,10 +67,6 @@ pub fn provider_for(
         ProviderKind::Anthropic => Arc::new(AnthropicProvider::new(cfg, need_key()?, http)?),
         ProviderKind::Gemini => Arc::new(GeminiProvider::new(cfg, need_key()?, http)?),
         ProviderKind::Azure => Arc::new(azure::azure_provider(cfg, need_key()?, http)?),
-        ProviderKind::OpencodeGo => {
-            return Err(LlmError::Config(
-                "this provider isn't supported in this build yet".into(),
-            ))
-        }
+        ProviderKind::OpencodeGo => Arc::new(OpencodeGoProvider::new(cfg, need_key()?, http)?),
     })
 }

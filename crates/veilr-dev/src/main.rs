@@ -20,6 +20,9 @@
 //! veilr-dev provider list
 //! veilr-dev provider test openai
 //! veilr-dev provider models openai --refresh
+//! veilr-dev provider add opencode_go --kind opencode-go
+//! veilr-dev provider go-usage
+//! veilr-dev provider vision-check opencode_go <model>
 //! veilr-dev chat --provider openai --model gpt-5-mini "Say hello"
 //! veilr-dev chat --provider gemini --model gemini-2.5-flash --image shot.png "What is this?"
 //! ```
@@ -46,6 +49,7 @@ use veilr_contract::{
 };
 use veilr_llm::{
     stream_with_policy, ChatDelta, ChatMessage, ChatRequest, ContentPart, LlmProviderService,
+    UsagePoll,
 };
 use veilr_store::{KeyringSecretsService, SqliteSettingsService, Store};
 use zeroize::Zeroizing;
@@ -97,6 +101,8 @@ enum KindArg {
     Azure,
     /// Any OpenAI-compatible endpoint (Groq, DeepSeek, Ollama, ...).
     OpenaiCompat,
+    /// OpenCode Go (no base URL needed).
+    OpencodeGo,
 }
 
 impl From<KindArg> for ProviderKind {
@@ -107,6 +113,7 @@ impl From<KindArg> for ProviderKind {
             KindArg::Gemini => ProviderKind::Gemini,
             KindArg::Azure => ProviderKind::Azure,
             KindArg::OpenaiCompat => ProviderKind::OpenaiCompat,
+            KindArg::OpencodeGo => ProviderKind::OpencodeGo,
         }
     }
 }
@@ -149,6 +156,15 @@ enum ProviderCmd {
         /// Bypass the 24-hour cache.
         #[arg(long)]
         refresh: bool,
+    },
+    /// OpenCode Go allowance for the 5-hour, weekly and monthly windows (OCG-006).
+    GoUsage,
+    /// Send a tiny test image and record whether the model can see it (OCG-009).
+    VisionCheck {
+        /// Provider id.
+        id: String,
+        /// Model id.
+        model: String,
     },
 }
 
@@ -360,6 +376,42 @@ async fn provider_run(svc: &LlmProviderService, cmd: &ProviderCmd) -> anyhow::Re
                 Some(e) => bail!("failed{ms}: {}", e.message),
             }
         }
+        ProviderCmd::GoUsage => {
+            let u = svc
+                .poll_go_usage(UsagePoll::SettingsOpened)
+                .await
+                .map_err(user)?
+                .ok_or_else(|| anyhow!("no usage returned"))?;
+            for (label, w) in [
+                ("5-hour", &u.five_hour),
+                ("weekly", &u.weekly),
+                ("monthly", &u.monthly),
+            ] {
+                println!(
+                    "{label:<8} {:>5.1}%  resets {}",
+                    if w.limit > 0.0 {
+                        w.used / w.limit * 100.0
+                    } else {
+                        0.0
+                    },
+                    w.resets_at.as_deref().unwrap_or("?")
+                );
+            }
+            if veilr_llm::opencode_go::usage_warning(&u) {
+                println!("WARNING: at least one window is at 90% or more.");
+            }
+        }
+        ProviderCmd::VisionCheck { id, model } => {
+            let ok = svc.vision_check(id, model).await.map_err(user)?;
+            println!(
+                "{model}: {}",
+                if ok {
+                    "sees images (vision on)"
+                } else {
+                    "can't see images (vision off)"
+                }
+            );
+        }
         ProviderCmd::Models { id, refresh } => {
             let models = svc.models(id, *refresh).await.map_err(user)?;
             if models.is_empty() {
@@ -399,6 +451,7 @@ fn chat_request(args: &ChatArgs) -> anyhow::Result<ChatRequest> {
         messages: vec![msg],
         max_output_tokens: args.max_tokens,
         temperature: args.temperature,
+        conversation_id: None,
     })
 }
 
@@ -426,6 +479,12 @@ async fn chat_run(svc: &LlmProviderService, args: &ChatArgs) -> anyhow::Result<(
                 input_tokens,
                 output_tokens,
             }) => usage = Some((input_tokens, output_tokens)),
+            Ok(ChatDelta::FellBack { from, to, model }) => {
+                eprintln!(
+                    "[{}]",
+                    veilr_llm::fallback::fallback_notice(&from, &to, &model)
+                );
+            }
             Ok(ChatDelta::Done) => break,
             Err(e) => {
                 writeln!(out)?;
