@@ -5,9 +5,9 @@
 //! Pipeline per channel (SRS A.2):
 //!
 //! ```text
-//! WASAPI stream thread ──(lock-free ring, 2 s)──▶ worker thread ──▶ FrameSink
+//! WASAPI stream thread â”€â”€(lock-free ring, 2 s)â”€â”€â–¶ worker thread â”€â”€â–¶ FrameSink
 //!  mic: shared mode          ring.rs                downmix + rubato    (16 kHz mono f32)
-//!  them: loopback            gapfill.rs             RMS → LevelMeter ──▶ audio://levels @ 10 Hz
+//!  them: loopback            gapfill.rs             RMS â†’ LevelMeter â”€â”€â–¶ audio://levels @ 10 Hz
 //! ```
 //!
 //! [`AudioEngine`] owns both channels, applies device selection and per-channel enable
@@ -27,6 +27,8 @@ pub mod engine;
 pub mod gapfill;
 pub mod level;
 pub mod ring;
+pub mod vad;
 
 pub use backend::{platform, AudioBackend, CaptureError, Endpoint, StreamFormat};
 pub use engine::{AudioEngine, FrameSink, NullFrameSink};
+pub use vad::{FixedWindowConfig, Segmenter, SegmenterSpec, VadConfig};
