@@ -11,6 +11,7 @@ import { Header } from "./Header";
 import { copyText, isListening } from "./labels";
 import { ResponseView } from "./ResponseView";
 import { SetupPrompt } from "./SetupPrompt";
+import { usePanelLook } from "./theme";
 import { TranscriptView } from "./Transcript";
 import { useAssistant } from "./useAssistant";
 import { useTranscript } from "./useTranscript";
@@ -41,6 +42,8 @@ export function App() {
   const assistant = useAssistant();
   const transcript = useTranscript(session?.id ?? null);
   const { cancel } = assistant;
+  // F-OV-08, USA-003: theme and font size follow the overlay state (and so Settings).
+  usePanelLook(overlay?.theme ?? "dark", overlay?.fontSizePx ?? 14);
 
   const fail = useCallback((e: unknown) => setError(asUserError(e).message), []);
 
@@ -119,7 +122,8 @@ export function App() {
   };
 
   return (
-    <main className="h-full p-2">
+    // OVL-009: opacity is CSS on the panel root; the window itself stays transparent.
+    <main className="h-full p-2" style={{ opacity: overlay?.opacity ?? 1 }}>
       <Card translucent className="flex h-full flex-col gap-2 p-3">
         <Header
           overlay={overlay}

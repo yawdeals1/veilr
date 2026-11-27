@@ -1,0 +1,32 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "The Settings window (SEC-001): providers, keys, models, audio, hotkeys, personal context, appearance, capture test and data wipe.",
+  "windows": ["settings"],
+  "permissions": [
+    "core:default",
+    "allow-settings-get",
+    "allow-settings-set",
+    "allow-providers-list",
+    "allow-provider-save",
+    "allow-provider-test",
+    "allow-provider-models",
+    "allow-opencode-go-usage",
+    "allow-secret-set",
+    "allow-secret-delete",
+    "allow-devices-list",
+    "allow-listening-get",
+    "allow-stt-models-list",
+    "allow-stt-model-download",
+    "allow-stt-model-delete",
+    "allow-personal-set-profile",
+    "allow-personal-upload",
+    "allow-personal-list",
+    "allow-personal-delete",
+    "allow-capture-test",
+    "allow-overlay-get",
+    "allow-overlay-set",
+    "allow-window-open",
+    "allow-data-wipe"
+  ]
+}

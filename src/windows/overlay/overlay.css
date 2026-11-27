@@ -1,0 +1,44 @@
+/*
+ * Overlay-only styles. **Owner: Track A.**
+ *
+ * - Light theme (F-OV-08): the shared tokens in `src/styles.css` are the dark theme; these
+ *   override them when the panel's <html> has data-theme="light". Text tokens meet WCAG AA
+ *   on the panel surface at 100% opacity (checked in theme.test.ts).
+ * - Capture test (OVL-010): while <html> has data-capture-test, the panel is one solid
+ *   marker colour so a screenshot can show whether it is visible. Keep the colour in step
+ *   with `veilr_screen::analyze::MARKER_RGB` (a Rust test checks).
+ */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-surface: rgb(246 247 250);
+  --color-surface-raised: rgb(255 255 255);
+  --color-surface-overlay: rgb(250 251 253 / 0.92);
+  --color-border: rgb(15 23 42 / 0.14);
+  --color-fg: rgb(20 23 30);
+  --color-fg-muted: rgb(74 81 96);
+  --color-accent: rgb(51 85 220);
+  --color-accent-fg: rgb(255 255 255);
+  --color-danger: rgb(185 28 28);
+  --color-warning: rgb(146 84 0);
+  --color-success: rgb(21 118 56);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* Text on the accent (primary buttons): white on the light dark-theme accent is only
+     about 3:1, so the panel uses near-black, about 6:1 (WCAG AA). */
+  --color-accent-fg: rgb(10 14 30);
+  /* The panel is translucent: over a bright desktop the shared accent and danger fall to
+     about 4:1 and 3.8:1. These lighter versions stay above 5:1. */
+  --color-accent: rgb(140 165 255);
+  --color-danger: rgb(255 125 125);
+}
+
+html[data-capture-test] body {
+  background: rgb(255 0 255) !important;
+}
+
+html[data-capture-test] #root {
+  visibility: hidden;
+}

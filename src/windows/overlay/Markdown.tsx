@@ -7,7 +7,10 @@ import type { ThemedToken } from "shiki/core";
 import { parseFence, splitBlocks } from "./blocks";
 import { canHighlight, resolveLang, tokenizeInChunks, useGrammar } from "./highlight";
 
-const preClass = "my-2 overflow-x-auto rounded-md bg-black/40 p-2.5 font-mono text-xs leading-relaxed";
+// Code blocks stay dark in both themes: the Shiki theme is dark, and its token colours
+// meet AA only on a dark background (F-OV-08).
+const preClass =
+  "my-2 overflow-x-auto rounded-md bg-[rgb(13_17_23)] p-2.5 font-mono text-xs leading-relaxed text-[rgb(230_237_243)]";
 
 /** Plain text of a hast subtree. */
 function textOf(nodes: ElementContent[]): string {
@@ -83,14 +86,19 @@ const makeComponents = (plainCode: boolean): Components => ({
       <CodeBlock code={textOf(code.children).replace(/\n$/, "")} lang={langOf(code)} plain={plainCode} />
     );
   },
-  // Links never navigate the overlay webview; the address is shown on hover.
+  // Links open in the default browser (SEC-002): the Core turns the new-window request into
+  // a browser launch and never navigates the panel. Only http(s) and mailto are clickable;
+  // the address is shown on hover.
   a({ href, children }) {
+    const external = !!href && /^(https?:|mailto:)/i.test(href);
     return (
       <a
         href={href}
         title={href}
+        target={external ? "_blank" : undefined}
+        rel={external ? "noopener noreferrer" : undefined}
         className="text-accent underline underline-offset-2"
-        onClick={(e) => e.preventDefault()}
+        onClick={external ? undefined : (e) => e.preventDefault()}
       >
         {children}
       </a>
@@ -112,7 +120,7 @@ const prose = [
   "[&_li]:my-0.5 [&_h1]:mt-2 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mt-2 [&_h2]:font-semibold",
   "[&_h3]:mt-2 [&_h3]:font-semibold [&_strong]:font-semibold [&_blockquote]:border-l-2",
   "[&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-fg-muted",
-  "[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-white/10 [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:font-mono",
+  "[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-fg/10 [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:font-mono",
   "[&_:not(pre)>code]:text-[0.9em] [&_table]:my-2 [&_table]:text-xs [&_td]:border [&_td]:border-border",
   "[&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1",
   "[&>:first-child]:mt-0 [&>:last-child]:mb-0",

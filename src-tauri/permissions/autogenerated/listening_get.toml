@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-listening-get"
+description = "Enables the listening_get command without any pre-configured scope."
+commands.allow = ["listening_get"]
+
+[[permission]]
+identifier = "deny-listening-get"
+description = "Denies the listening_get command without any pre-configured scope."
+commands.deny = ["listening_get"]

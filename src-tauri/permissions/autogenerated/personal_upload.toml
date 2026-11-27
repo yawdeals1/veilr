@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-personal-upload"
+description = "Enables the personal_upload command without any pre-configured scope."
+commands.allow = ["personal_upload"]
+
+[[permission]]
+identifier = "deny-personal-upload"
+description = "Denies the personal_upload command without any pre-configured scope."
+commands.deny = ["personal_upload"]
