@@ -55,7 +55,7 @@ async fn every_fixture_is_valid_sse() {
 #[test]
 fn every_adapter_has_fixtures() {
     let names: Vec<_> = fixtures().into_iter().map(|(n, _)| n).collect();
-    for prefix in ["openai_", "anthropic_", "gemini_", "azure_"] {
+    for prefix in ["openai_", "anthropic_", "gemini_", "azure_", "opencode_go_"] {
         assert!(
             names.iter().any(|n| n.starts_with(prefix)),
             "no {prefix}* fixture"

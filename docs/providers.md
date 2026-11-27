@@ -9,17 +9,18 @@ Requirements: LLM-001 to LLM-011, SEC-007, MNT-001, SRS §4.10 and §5.4.
 | Module | What it does |
 |---|---|
 | `provider.rs` | `LlmProvider` trait (SRS §4.10.1), `ApiKey` (never printed), base-URL check (SEC-007), shared request/error helpers. |
-| `types.rs` | `ChatRequest`, `ChatMessage` (role plus text/image parts), `ChatDelta` (`Text`, `Usage`, `Done`). `Debug` never prints transcript text or image bytes. |
+| `types.rs` | `ChatRequest` (with an optional `conversation_id`), `ChatMessage` (role plus text/image parts), `ChatDelta` (`Text`, `Usage`, `FellBack`, `Done`). `Debug` never prints transcript text or image bytes. |
 | `http.rs` | The one `reqwest` client: rustls, OS certificate store, Veilr user agent, `HTTPS_PROXY`/`NO_PROXY`, connect timeout. |
 | `sse.rs` | SSE framing (`eventsource-stream`) and the per-adapter `EventParser` hook. |
 | `openai_compat.rs` | OpenAI Chat Completions, used by OpenAI and every OpenAI-compatible provider, plus presets. |
 | `azure.rs` | Azure AI Foundry config on top of `openai_compat` (`api-key` header, deployment URLs). |
 | `anthropic.rs` | Anthropic Messages API. |
 | `gemini.rs` | Google Gemini `streamGenerateContent`. |
+| `opencode_go.rs` | OpenCode Go on top of `openai_compat`: fixed endpoints, `x-opencode-session`, model list without free models, usage, Go error mapping. |
+| `fallback.rs` | `stream_with_fallback`: one retry on the other tier's provider when Go hits a limit (OCG-008). |
+| `vision.rs` | The vision check's built-in 64×64 red PNG and answer test (OCG-009). |
 | `policy.rs` | `stream_with_policy`: first-token and idle timeouts, one retry before the first token. |
 | `service.rs` | `LlmProviderService`, the real `ProviderService` (configs, keys, "Test connection", model cache). |
-
-OpenCode Go (`opencode_go.rs`) is milestone B3 and will wrap `openai_compat`. Until then `provider_for` returns a configuration error for `ProviderKind::OpencodeGo`.
 
 ## Adapters
 
@@ -31,6 +32,7 @@ Endpoint paths, headers and versions are constants at the top of each adapter fi
 | OpenAI-compatible | `openai_compat` / `openai_compat:<name>` | `POST {base}/chat/completions` | Bearer, or none for local servers | `GET {base}/models` | as OpenAI |
 | Azure AI Foundry | `azure` / `azure` | `POST {endpoint}/openai/deployments/{deployment}/chat/completions?api-version=2024-10-21`, or `POST {endpoint}/openai/v1/chat/completions` | `api-key` header | v1 endpoint only (`/openai/v1/models`); none for deployment URLs | as OpenAI |
 | Anthropic | `anthropic` / `anthropic` | `POST https://api.anthropic.com/v1/messages` | `x-api-key`, plus `anthropic-version: 2023-06-01` | `GET /v1/models?limit=1000` | `image` block, `source.type = base64` |
+| OpenCode Go | `opencode_go` / `opencode_go` | `POST https://opencode.ai/inference/go/openai/v1/chat/completions` | Bearer, plus `x-opencode-session` | `GET https://opencode.ai/inference/go/v1/models` (free models hidden) | as OpenAI, only for models the user marks or the vision check confirms |
 | Google Gemini | `gemini` / `gemini` | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse` | `x-goog-api-key` (never in the URL) | `GET /v1beta/models` (paged, filtered to `generateContent`) | `inlineData {mimeType, data}` |
 
 Every adapter:
@@ -46,6 +48,12 @@ Every adapter:
 - **OpenAI.** Uses `max_completion_tokens`, since `max_tokens` is deprecated and rejected by reasoning models. Uses `stream_options.include_usage`, which adds one final chunk with empty `choices` and totals before `data: [DONE]`.
 - **Anthropic.** `2023-06-01` is pinned because it accepts `temperature`. Anthropic's docs list a newer version, `2026-10-21`, that removes `temperature`, `top_p` and `top_k`. Moving to it means changing `API_VERSION` and dropping `temperature` from the request body. Usage in `message_delta` is cumulative. Every model in the list is marked vision-capable.
 - **Gemini.** A bad key comes back as HTTP 400 `INVALID_ARGUMENT` with reason `API_KEY_INVALID`; the adapter maps it to `InvalidKey`. Thought parts (`"thought": true`) are skipped. Thinking tokens count as output tokens. `gemini-*` models are marked vision-capable; others, such as Gemma, are not.
+- **OpenCode Go.** Checked against opencode.ai/docs/go and /docs/console/harnesses in November 2026. Settings never asks for a base URL (OCG-001). Every request sends the Veilr user agent and `x-opencode-session` (OCG-004, OCG-005). For chat the session value is `ChatRequest::conversation_id`; build it with `opencode_go::conversation_id(follow_up_thread, session)`, which gives the thread id for follow-ups, otherwise the session id. Anything else ("Test connection", model list, usage, chats outside a session) uses one random `veilr_<uuid>` per launch. "Test connection" reads `/v1/usage`, because the model list also answers without a key.
+  - **Free models.** Go answers free models with HTTP 403 for any client other than OpenCode. The docs mark free models only by a price of 0 and a "Free" name suffix, so the list drops models with all-zero `cost` prices, a `Free`/`-free` name or id suffix, or `"free": true`. A 403 on chat is reported as "OpenCode only serves this model inside its own app… Pick a paid Go model", and a 403 that mentions a subscription is reported as "This key doesn't include an OpenCode Go subscription".
+  - **Usage.** `GET /v1/usage` returns `usage.rolling|weekly|monthly`, each with `status` (`ok` or `rate-limited`), `percent` (0 to 100) and `resetsAt`. Go gives percentages only, so each `UsageWindow` is `used = percent`, `limit = 100`. A `rate-limited` window counts as 100%. `opencode_go://usage` carries `warning: true` when any window is at 90% or more (OCG-007). `LlmProviderService::poll_go_usage(reason)` applies the polling rules: always on `SettingsOpened` (also what `go_usage` does) and `SessionEnded`, and at most every 5 minutes on `SessionActive`. Wire the event sink with `with_event_sink`.
+  - **Limits (OCG-008).** The docs don't say which status a limit-blocked chat gets, so 429, or a 402/403 whose message mentions a limit, quota or allowance, becomes `rate_limited`, and so does an in-stream error with that wording. `LlmProviderService::stream_tier(tier, request, cancel)` runs a tier with its timeouts, and when the tier is on Go, "fall back on Go limits" is on (`opencodeGo.fallbackOnLimits`, default on) and the other tier is set up on a provider that isn't Go, a limit error before the first token sends the request once to the other tier's provider and model. The stream then yields `ChatDelta::FellBack { from, to, model }` before that provider's text; `fallback::fallback_notice` gives the sentence to show. A second limit error is final.
+  - **Vision (OCG-009).** Every Go model lists with `vision: false`. `set_go_vision(model, on)` stores the user's choice in `opencodeGo.visionModels` and updates any tier using that Go model, and `models()` applies the stored flags. `vision_check(provider, model)` sends the built-in red image and asks for its colour. The model gets the flag if the answer says "red" and names no other colour. A wrong answer, a refusal or a 400/415/422 clears the flag. Other errors (key, network) are returned and leave the flag unchanged.
+  - **Not yet confirmed with a live key (SRS-B6).** The JSON fixtures were written from the documented shapes, not recorded. Confirm the model list's free marking, the status code for a limit-blocked chat, and whether `stream_options.include_usage` is accepted, then re-record the fixtures.
 - **Azure.** The user enters the resource endpoint (`https://<resource>.openai.azure.com` or `https://<resource>.services.ai.azure.com`). A base URL ending in `/openai/v1` selects the v1 API. In both cases the model id is the deployment name. Deployment URLs have no key-authenticated deployment list, so models are entered by hand (F-PR-04) and "Test connection" sends a tiny chat to the tier's deployment.
 
 ## OpenAI-compatible presets
@@ -108,7 +116,7 @@ Error categories (LLM-008) come from `LlmError::code()`, and `LlmError::to_user_
 - `save`: validates the id and base URL (SEC-007), fills in preset base URLs, and upserts into settings. It also drops that provider's cached model list.
 - `test` (LLM-011, F-PR-03): lists models, timed. For providers that can't list models (Azure deployment URLs), it sends a 16-token chat to the model of the tier that uses this provider. It returns `ok`, `latencyMs` and the mapped error.
 - `models` (F-PR-04): fetched lists are cached for 24 hours; `refresh` bypasses the cache. An empty list means "enter the model id by hand".
-- `go_usage`: arrives with OpenCode Go in B3.
+- `go_usage` (OCG-006): reads the first OpenCode Go provider's allowance and emits `opencode_go://usage`. See "OpenCode Go" above for `poll_go_usage`, `stream_tier`, `fallback_for`, `set_go_vision` and `vision_check`.
 
 Keys are read with `KeyringSecretsService::read_key`. That method exists only on the concrete store type, never on the contract `SecretsService` trait, so the UI can't read keys.
 
@@ -123,6 +131,7 @@ Run `cargo test -p veilr-llm`. No live keys are used in tests or CI; test keys a
 | `tests/azure.rs` | Deployment and v1 URLs, `api-key` header, prompt-filter first chunk, `DeploymentNotFound`, content filter, path-injection guard |
 | `tests/anthropic.rs` | Headers, body, images, usage, HTTP error types, in-stream `error` event, refusal, model list |
 | `tests/gemini.rs` | URL, `alt=sse`, header-only key, images, usage, error shapes including `API_KEY_INVALID`, blocked prompt and answer, paged model list |
+| `tests/opencode_go.rs` | Go URLs and headers on every request, session-id rules, model cache and refresh, free models hidden, 403 messages, usage fixture and 90% warning, polling throttle, limit fallback (once, with notice, off when disabled or when both tiers are Go), vision check and manual flag |
 | `tests/policy.rs` | Each timeout (paused clock), retry rules, every error category over HTTP |
 | `tests/cancel.rs` | Raw TCP drip server: cancel and drop close the connection within 200 ms, for every SSE format |
 | `tests/service.rs` | `ProviderService` against the mock and the real SQLite settings store |
@@ -153,6 +162,14 @@ $d = "target\debug\veilr-dev.exe"
 # Local, no key.
 & $d provider add openai_compat:ollama --kind openai-compat --no-key
 & $d chat --provider openai_compat:ollama --model gemma3:270m "Say hello."
+
+# OpenCode Go: usage, model list, vision check.
+& $d provider add opencode_go --kind opencode-go --name "OpenCode Go";  & $d key set opencode_go
+& $d provider test opencode_go
+& $d provider models opencode_go --refresh
+& $d provider go-usage
+& $d chat --provider opencode_go --model <go-model-id> "Say hello."
+& $d provider vision-check opencode_go <go-model-id>
 
 # Images, Smart-tier timeouts, model list.
 & $d chat --provider gemini --model <model-id> --image screen.png --tier smart "What's on screen?"

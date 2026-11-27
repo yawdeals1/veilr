@@ -306,6 +306,7 @@ mod tests {
             ],
             max_output_tokens: 50,
             temperature: None,
+            conversation_id: None,
         };
         assert_eq!(
             GeminiProvider::request_body(&req),
