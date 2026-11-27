@@ -2,11 +2,12 @@
  * Mock handlers for overlay, listening, AI, audio devices, local models and capture.
  * **Owner: Track A.**
  */
+import type { Channel } from "../bindings/Channel";
 import type { ListeningState } from "../bindings/ListeningState";
 import type { OverlayState } from "../bindings/OverlayState";
 import type { ResponseEvent } from "../bindings/ResponseEvent";
 import type { SttModelInfo } from "../bindings/SttModelInfo";
-import { emit, type Handlers } from "./bus";
+import { emit, subscribe, type Handlers } from "./bus";
 
 const LOREM =
   "**Suggested reply:** That's a great question. Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n\n" +
@@ -48,6 +49,61 @@ function uuid(): string {
   return crypto.randomUUID();
 }
 
+let failNext: string | null = null;
+
+/** Test hook: the next `ai_run` starts, then fails with `message` (exercises Retry). */
+export function failNextAiRun(message: string): void {
+  failNext = message;
+}
+
+const DEMO_LINES: [Channel, string][] = [
+  ["them", "Thanks for joining. Could you walk me through how you'd design a rate limiter?"],
+  ["you", "Sure. I'd start with the requirements: per user or per key, and how strict."],
+  ["them", "Per API key, and it should handle bursts without letting abuse through."],
+  ["you", "Then a token bucket per key, stored in Redis, fits well."],
+];
+
+let demoStarted = false;
+let demoSession = "mock-session";
+
+/**
+ * Browser dev only: a looping two-channel conversation with partials, so the transcript
+ * view can be tried without audio. Never runs under Vitest.
+ */
+function startDemoTranscript(): void {
+  if (demoStarted || !import.meta.env.DEV || import.meta.env.MODE === "test") return;
+  demoStarted = true;
+  subscribe("state://session", (s) => {
+    if (s) demoSession = s.id;
+  });
+  let n = 0;
+  const next = () => {
+    const [channel, text] = DEMO_LINES[n % DEMO_LINES.length] ?? ["them", ""];
+    const id = uuid();
+    const words = text.split(" ");
+    const t0 = n * 4000;
+    words.forEach((_, i) =>
+      setTimeout(() => {
+        const isFinal = i === words.length - 1;
+        if (listening[channel === "you" ? "mic" : "system"] !== "listening") return;
+        emit("transcript://segment", {
+          sessionId: demoSession,
+          segmentId: id,
+          channel,
+          text: words.slice(0, i + 1).join(" "),
+          isFinal,
+          tStartMs: t0,
+          tEndMs: isFinal ? t0 + 3000 : null,
+          isEcho: isFinal && n % 7 === 3,
+        });
+      }, i * 180),
+    );
+    n += 1;
+    setTimeout(next, words.length * 180 + 1500);
+  };
+  setTimeout(next, 800);
+}
+
 export const overlayHandlers: Handlers = {
   overlay_get: () => overlay,
   overlay_set: ({ patch }) => {
@@ -65,7 +121,10 @@ export const overlayHandlers: Handlers = {
     return null;
   },
 
-  listening_get: () => listening,
+  listening_get: () => {
+    startDemoTranscript();
+    return listening;
+  },
   listening_set: ({ mic, system }) => {
     // Like the Core: resume/pause an open channel; off and disconnected channels stay as they are.
     const next = (c: ListeningState["mic"], on: boolean) =>
@@ -96,6 +155,17 @@ export const overlayHandlers: Handlers = {
       tier,
       model: `mock-${tier}`,
     });
+    if (failNext) {
+      const message = failNext;
+      failNext = null;
+      timers.push(
+        setTimeout(() => {
+          send({ type: "error", code: "network", message });
+          running.delete(requestId);
+        }, 50),
+      );
+      return { requestId };
+    }
     const words = LOREM.split(/(?<= )/);
     const start = performance.now();
     words.forEach((w, i) => timers.push(setTimeout(() => send({ type: "delta", text: w }), 300 + i * 25)));

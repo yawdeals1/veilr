@@ -1,9 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ipc } from "@/lib/ipc";
 import { emit } from "@/lib/ipc-mock";
+import { failNextAiRun } from "@/lib/ipc-mock/overlay";
+import type { AiRunRequest } from "@/lib/bindings/AiRunRequest";
+import type { ThreadId } from "@/lib/bindings/ThreadId";
 import { App } from "./App";
 import { CaptureWarning } from "./CaptureWarning";
+
+/** Lets the mock's async IPC hops settle. */
+const settle = () => act(async () => void (await Promise.resolve()));
 
 describe("overlay", () => {
   it("shows no capture warning when exclusion worked", () => {
@@ -23,12 +29,11 @@ describe("overlay", () => {
 
   it("focuses the Ask input when the Ask hotkey fires", async () => {
     render(<App />);
-    expect(screen.queryByRole("textbox", { name: "Ask anything" })).toBeNull();
-    await act(async () => {
-      await Promise.resolve();
-      emit("hotkey://action", { action: "ask" });
-    });
-    expect(screen.getByRole("textbox", { name: "Ask anything" })).toHaveFocus();
+    await settle();
+    const input = screen.getByRole("textbox", { name: "Ask anything" });
+    expect(input).not.toHaveFocus();
+    act(() => emit("hotkey://action", { action: "ask" }));
+    expect(input).toHaveFocus();
   });
 
   it("shows the setup prompt when an AI hotkey fires with no provider (HKY-004)", async () => {
@@ -83,5 +88,247 @@ describe("overlay", () => {
     expect(screen.getByText("click-through")).toBeInTheDocument();
     await act(() => ipc.overlaySet({ clickThrough: false, opacity: null, layout: null }));
     expect(screen.queryByText("click-through")).toBeNull();
+  });
+});
+
+describe("overlay layout (A4-01, USA-004)", () => {
+  it("shows listening per channel, session, tier and click-through in the header", async () => {
+    render(<App />);
+    await settle();
+    const header = screen.getByRole("banner");
+    expect(within(header).getByText("listening")).toBeInTheDocument();
+    expect(within(header).getByTitle("You: Listening")).toBeInTheDocument();
+    expect(within(header).getByTitle("Them: Listening")).toBeInTheDocument();
+    expect(within(header).getByText("no session")).toBeInTheDocument();
+    expect(within(header).getByText("fast")).toHaveAttribute("aria-current", "true");
+
+    await act(async () => {
+      emit("state://session", {
+        id: "s1",
+        title: "Standup",
+        status: "active",
+        startedAt: new Date().toISOString(),
+        endedAt: null,
+        durationMs: 0,
+        sttEngine: "whisper_local",
+        summaryLine: null,
+        personalContextOn: false,
+      });
+      emit("opencode_go://usage", {
+        warning: true,
+        fiveHour: { used: 93, limit: 100, resetsAt: null },
+        weekly: { used: 10, limit: 100, resetsAt: null },
+        monthly: { used: 1, limit: 100, resetsAt: null },
+      });
+    });
+    expect(within(header).getByText("session")).toHaveAttribute("title", "Standup");
+    expect(within(header).getByText("Go 93%")).toBeInTheDocument();
+    act(() => emit("state://session", null));
+  });
+
+  it("compact layout shows only the header and response; Ask still opens the input", async () => {
+    render(<App />);
+    await settle();
+    expect(screen.getByRole("region", { name: "Transcript" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Say" })).toBeInTheDocument();
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Compact panel" }).click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("region", { name: "Transcript" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Say" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Ask anything" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Response" })).toBeInTheDocument();
+
+    act(() => emit("hotkey://action", { action: "ask" }));
+    expect(screen.getByRole("textbox", { name: "Ask anything" })).toHaveFocus();
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Expand panel" }).click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("region", { name: "Transcript" })).toBeInTheDocument();
+  });
+
+  it("shows live transcript lines from transcript://segment", async () => {
+    render(<App />);
+    await settle();
+    act(() =>
+      emit("transcript://segment", {
+        sessionId: "any",
+        segmentId: "t1",
+        channel: "them",
+        text: "What's your timeline?",
+        isFinal: true,
+        tStartMs: 0,
+        tEndMs: 900,
+        isEcho: false,
+      }),
+    );
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    expect(within(transcript).getByText("What's your timeline?").closest("li")).toHaveTextContent("Them:");
+  });
+});
+
+describe("responses (A4-02, A4-03, A4-05)", () => {
+  let writeText: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+      ],
+    });
+    writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const response = () => screen.getByRole("region", { name: "Response" });
+
+  async function startSay() {
+    render(<App />);
+    await advance(0);
+    act(() => screen.getByRole("button", { name: "Say" }).click());
+    await advance(0);
+  }
+
+  it("streams Markdown with mode, tier and model (MOD-007)", async () => {
+    await startSay();
+    await advance(2000);
+    const r = within(response());
+    expect(r.getByText("Say")).toBeInTheDocument();
+    expect(r.getByText("fast")).toBeInTheDocument();
+    expect(r.getByText("mock-fast")).toBeInTheDocument();
+    expect(r.getByText("Suggested reply:").tagName).toBe("STRONG");
+    expect(response().querySelector("pre code")).toHaveTextContent("def answer():");
+    expect(r.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+  });
+
+  it("Cancel stops the stream within 200 ms (F-AI-07)", async () => {
+    const aiCancel = vi.spyOn(ipc, "aiCancel");
+    await startSay();
+    await advance(450);
+    const before = response().textContent ?? "";
+    expect(before).toContain("Suggested");
+
+    act(() => within(response()).getByRole("button", { name: "Cancel" }).click());
+    await advance(200);
+    expect(within(response()).getByText("Cancelled")).toBeInTheDocument();
+    expect(aiCancel).toHaveBeenCalledTimes(1);
+    const frozen = response().textContent;
+    await advance(2000);
+    expect(response().textContent).toBe(frozen);
+    expect(frozen).not.toContain("def answer");
+  });
+
+  it("Esc and the cancel hotkey both cancel", async () => {
+    await startSay();
+    await advance(400);
+    act(() => void fireEvent.keyDown(document.body, { key: "Escape" }));
+    expect(within(response()).getByText("Cancelled")).toBeInTheDocument();
+
+    act(() => screen.getByRole("button", { name: "Recap" }).click());
+    await advance(400);
+    expect(within(response()).queryByText("Cancelled")).toBeNull();
+    act(() => emit("hotkey://action", { action: "cancel" }));
+    expect(within(response()).getByText("Cancelled")).toBeInTheDocument();
+  });
+
+  it("copies the response with the button and with Ctrl+C (F-AI-08)", async () => {
+    await startSay();
+    await advance(2000);
+    await act(async () => within(response()).getByRole("button", { name: "Copy" }).click());
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copied = String(writeText.mock.calls[0]?.[0]);
+    expect(copied).toMatch(/^\*\*Suggested reply:\*\*/);
+    expect(copied).toContain("def answer():");
+    expect(within(response()).getByRole("button", { name: "Copied" })).toBeInTheDocument();
+
+    act(() => void fireEvent.keyDown(document.body, { key: "c", ctrlKey: true }));
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText.mock.calls[1]?.[0]).toBe(copied);
+  });
+
+  it("shows the error with Retry, and Retry runs the request again (LLM-007)", async () => {
+    failNextAiRun("Couldn't reach the provider. Check your connection.");
+    const aiRun = vi.spyOn(ipc, "aiRun");
+    await startSay();
+    await advance(100);
+    expect(within(response()).getByRole("alert")).toHaveTextContent("Couldn't reach the provider.");
+
+    act(() => within(response()).getByRole("button", { name: "Retry" }).click());
+    await advance(2000);
+    expect(aiRun).toHaveBeenCalledTimes(2);
+    expect(aiRun.mock.calls[1]?.[0]).toEqual(aiRun.mock.calls[0]?.[0]);
+    expect(within(response()).queryByRole("alert")).toBeNull();
+    expect(within(response()).getByText("Suggested reply:")).toBeInTheDocument();
+  });
+
+  it("Ask sends the question with the transcript and screen toggles (MOD-003)", async () => {
+    const aiRun = vi.spyOn(ipc, "aiRun");
+    render(<App />);
+    await advance(0);
+    const input = screen.getByRole("textbox", { name: "Ask anything" });
+    expect(screen.getByRole("switch", { name: "Transcript" })).toHaveAttribute("aria-checked", "true");
+    const screenToggle = screen.getByRole("switch", { name: "Screen" });
+    expect(screenToggle).toHaveAttribute("aria-checked", "false");
+    act(() => screenToggle.click());
+    fireEvent.change(input, { target: { value: "  What is a token bucket?  " } });
+    fireEvent.submit(input);
+    await advance(0);
+    expect(aiRun.mock.calls[0]?.[0]).toEqual({
+      mode: "ask",
+      text: "What is a token bucket?",
+      includeTranscript: true,
+      includeScreen: true,
+    } satisfies AiRunRequest);
+    expect(input).toHaveValue("");
+    expect(within(response()).getByText("What is a token bucket?")).toBeInTheDocument();
+  });
+
+  it("a follow-up carries the same thread_id (MOD-006)", async () => {
+    const threads: ThreadId[] = [];
+    const original = ipc.aiRun;
+    const aiRun = vi.spyOn(ipc, "aiRun").mockImplementation((req, onEvent) =>
+      original(req, (ev) => {
+        if (ev.type === "started") threads.push(ev.threadId);
+        onEvent(ev);
+      }),
+    );
+    await startSay();
+    expect(screen.queryByRole("textbox", { name: "Follow-up" })).toBeNull();
+    await advance(2000);
+
+    const followUp = screen.getByRole("textbox", { name: "Follow-up" });
+    fireEvent.change(followUp, { target: { value: "Shorter, please" } });
+    fireEvent.submit(followUp);
+    await advance(2000);
+
+    expect(aiRun).toHaveBeenCalledTimes(2);
+    const req = aiRun.mock.calls[1]?.[0];
+    expect(req).toMatchObject({ mode: "follow_up", text: "Shorter, please", threadId: threads[0] });
+    expect(threads[1]).toBe(threads[0]);
+    // Both exchanges stay visible, the question above the new answer.
+    expect(response().querySelectorAll("article")).toHaveLength(2);
+    expect(within(response()).getByText("Shorter, please")).toBeInTheDocument();
+
+    // A new mode starts a new thread.
+    act(() => screen.getByRole("button", { name: "Recap" }).click());
+    await advance(0);
+    expect(aiRun.mock.calls[2]?.[0]).toEqual({ mode: "recap" });
+    expect(response().querySelectorAll("article")).toHaveLength(1);
   });
 });
