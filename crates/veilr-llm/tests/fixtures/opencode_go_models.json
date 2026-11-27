@@ -1,0 +1,35 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "go-test-model",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "opencode",
+      "name": "Go Test Model",
+      "type": "chat",
+      "limit": { "context": 262144, "output": 32768 },
+      "cost": { "text": { "input": { "price": 0.6 }, "output": { "price": 2.5 } } },
+      "go": { "monthly_usage": 1.0, "training": false, "zdr": true, "limited_regions": [] }
+    },
+    {
+      "id": "go-test-vision",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "opencode",
+      "name": "Go Test Vision",
+      "type": "chat",
+      "limit": { "context": 128000, "output": 16384 },
+      "cost": { "text": { "input": { "price": 1.0 }, "output": { "price": 3.0 } } }
+    },
+    {
+      "id": "beam-free",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "opencode",
+      "name": "Beam Free",
+      "type": "chat",
+      "cost": { "text": { "input": { "price": 0 }, "output": { "price": 0 } } }
+    }
+  ]
+}
