@@ -25,6 +25,10 @@
 //! veilr-dev provider vision-check opencode_go <model>
 //! veilr-dev chat --provider openai --model gpt-5-mini "Say hello"
 //! veilr-dev chat --provider gemini --model gemini-2.5-flash --image shot.png "What is this?"
+//!
+//! veilr-dev key set deepgram
+//! veilr-dev stt --engine deepgram --wav call.wav
+//! veilr-dev stt --engine openai --wav call.wav --utterance-ms 5000
 //! ```
 
 use std::io::{BufRead, IsTerminal};
@@ -53,6 +57,8 @@ use veilr_llm::{
 };
 use veilr_store::{KeyringSecretsService, SqliteSettingsService, Store};
 use zeroize::Zeroizing;
+
+mod stt;
 
 /// Credential Manager service used unless `--keyring-service` says otherwise.
 const DEV_KEYRING_SERVICE: &str = "veilr-dev";
@@ -86,6 +92,8 @@ enum Command {
     Provider(ProviderCmd),
     /// Stream one answer from a provider to stdout.
     Chat(ChatArgs),
+    /// Transcribe a WAV file with a cloud STT engine and print the segments.
+    Stt(stt::SttArgs),
 }
 
 /// Adapter kinds, as typed on the command line.
@@ -555,6 +563,7 @@ fn main() -> anyhow::Result<()> {
         Command::Key(cmd) => key_cmd(&cli, cmd, &rt),
         Command::Provider(cmd) => provider_cmd(&cli, cmd, &rt),
         Command::Chat(args) => chat(&cli, args, &rt),
+        Command::Stt(args) => rt.block_on(stt::run(args, &cli.keyring_service)),
     }
 }
 
@@ -566,6 +575,27 @@ mod tests {
     #[test]
     fn cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn stt_args_parse() {
+        let cli = Cli::parse_from([
+            "veilr-dev",
+            "stt",
+            "--engine",
+            "deepgram",
+            "--wav",
+            "call.wav",
+            "--language",
+            "auto",
+        ]);
+        let Command::Stt(a) = cli.command else {
+            panic!("expected stt");
+        };
+        assert!(matches!(a.engine, stt::EngineArg::Deepgram));
+        assert_eq!(a.language, "auto");
+        assert!(matches!(a.channel, stt::ChannelArg::Them));
+        assert_eq!(a.utterance_ms, 0);
     }
 
     #[test]
