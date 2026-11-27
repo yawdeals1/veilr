@@ -38,7 +38,7 @@ pub use openai_compat::{OpenAiCompatConfig, OpenAiCompatProvider};
 pub use opencode_go::OpencodeGoProvider;
 pub use policy::{stream_with_policy, StreamPolicy};
 pub use provider::{validate_base_url, ApiKey, LlmProvider};
-pub use service::LlmProviderService;
+pub use service::{LlmProviderService, UsagePoll};
 pub use types::{ChatDelta, ChatMessage, ChatRequest, ContentPart, ProviderId, Role};
 
 use std::sync::Arc;

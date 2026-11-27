@@ -21,6 +21,7 @@
 //! veilr-dev provider test openai
 //! veilr-dev provider models openai --refresh
 //! veilr-dev provider add opencode_go --kind opencode-go
+//! veilr-dev provider go-usage
 //! veilr-dev chat --provider openai --model gpt-5-mini "Say hello"
 //! veilr-dev chat --provider gemini --model gemini-2.5-flash --image shot.png "What is this?"
 //! ```
@@ -47,6 +48,7 @@ use veilr_contract::{
 };
 use veilr_llm::{
     stream_with_policy, ChatDelta, ChatMessage, ChatRequest, ContentPart, LlmProviderService,
+    UsagePoll,
 };
 use veilr_store::{KeyringSecretsService, SqliteSettingsService, Store};
 use zeroize::Zeroizing;
@@ -154,6 +156,8 @@ enum ProviderCmd {
         #[arg(long)]
         refresh: bool,
     },
+    /// OpenCode Go allowance for the 5-hour, weekly and monthly windows (OCG-006).
+    GoUsage,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -362,6 +366,31 @@ async fn provider_run(svc: &LlmProviderService, cmd: &ProviderCmd) -> anyhow::Re
             match r.error {
                 None => println!("OK{ms}"),
                 Some(e) => bail!("failed{ms}: {}", e.message),
+            }
+        }
+        ProviderCmd::GoUsage => {
+            let u = svc
+                .poll_go_usage(UsagePoll::SettingsOpened)
+                .await
+                .map_err(user)?
+                .ok_or_else(|| anyhow!("no usage returned"))?;
+            for (label, w) in [
+                ("5-hour", &u.five_hour),
+                ("weekly", &u.weekly),
+                ("monthly", &u.monthly),
+            ] {
+                println!(
+                    "{label:<8} {:>5.1}%  resets {}",
+                    if w.limit > 0.0 {
+                        w.used / w.limit * 100.0
+                    } else {
+                        0.0
+                    },
+                    w.resets_at.as_deref().unwrap_or("?")
+                );
+            }
+            if veilr_llm::opencode_go::usage_warning(&u) {
+                println!("WARNING: at least one window is at 90% or more.");
             }
         }
         ProviderCmd::Models { id, refresh } => {

@@ -13,11 +13,13 @@ use common::*;
 use tokio_util::sync::CancellationToken;
 use veilr_contract::mock::{MockSettingsService, RecordingEventSink};
 use veilr_contract::{
-    ErrorCode, ProviderConfig, ProviderKind, ProviderService, SecretsService, Settings, Tiers,
+    CoreEvent, ErrorCode, ProviderConfig, ProviderKind, ProviderService, SecretsService, Settings,
+    Tiers,
 };
 use veilr_llm::opencode_go::{self, launch_session_id, SESSION_HEADER};
 use veilr_llm::{
-    ApiKey, ChatDelta, ChatRequest, LlmProvider, LlmProviderService, OpencodeGoProvider, USER_AGENT,
+    ApiKey, ChatDelta, ChatRequest, LlmProvider, LlmProviderService, OpencodeGoProvider, UsagePoll,
+    USER_AGENT,
 };
 use veilr_store::KeyringSecretsService;
 use wiremock::matchers::{method, path};
@@ -53,7 +55,8 @@ async fn service(
         .await
         .unwrap();
     let sink = RecordingEventSink::new();
-    let svc = LlmProviderService::with_client(settings.clone(), secrets, client());
+    let svc = LlmProviderService::with_client(settings.clone(), secrets, client())
+        .with_event_sink(sink.clone());
     (svc, settings, sink)
 }
 
@@ -237,4 +240,67 @@ async fn key_without_subscription_is_explained() {
     let e = r.error.unwrap();
     assert_eq!(e.code, ErrorCode::InvalidKey);
     assert!(e.message.contains("Go subscription"), "{}", e.message);
+}
+
+// ---------------------------------------------------------------------------------------
+// B3-03: usage and 90% warning (OCG-006, OCG-007)
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn usage_fixture_parses_and_warns_at_90_percent() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/usage"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json_fixture("opencode_go_usage.json")),
+        )
+        .expect(2)
+        .mount(&server)
+        .await;
+    let (svc, _, sink) = service(vec![go_cfg(&server)], Tiers::default()).await;
+
+    let u = svc.go_usage().await.unwrap();
+    assert_eq!((u.five_hour.used, u.five_hour.limit), (30.0, 100.0));
+    assert_eq!(u.weekly.used, 90.0);
+    assert_eq!(
+        u.monthly.resets_at.as_deref(),
+        Some("2026-12-01T00:00:00.000Z")
+    );
+    let events = sink.events();
+    let [CoreEvent::GoUsage(ev)] = events.as_slice() else {
+        panic!("expected one usage event, got {events:?}");
+    };
+    assert!(ev.warning, "weekly is at 90%");
+    assert_eq!(ev.usage, u);
+
+    // During a session, reads are at most every 5 minutes.
+    assert_eq!(
+        svc.poll_go_usage(UsagePoll::SessionActive).await.unwrap(),
+        None
+    );
+    // A session end always reads.
+    assert!(svc
+        .poll_go_usage(UsagePoll::SessionEnded)
+        .await
+        .unwrap()
+        .is_some());
+    assert_eq!(sink.events().len(), 2);
+}
+
+#[tokio::test]
+async fn usage_polling_is_quiet_without_go() {
+    let (svc, _, sink) = service(vec![], Tiers::default()).await;
+    assert_eq!(
+        svc.poll_go_usage(UsagePoll::SessionActive).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        svc.poll_go_usage(UsagePoll::SessionEnded).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        svc.go_usage().await.unwrap_err().code,
+        ErrorCode::NotConfigured
+    );
+    assert!(sink.events().is_empty());
 }

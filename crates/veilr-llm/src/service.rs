@@ -9,13 +9,14 @@ use async_trait::async_trait;
 use futures_util::StreamExt;
 use tokio_util::sync::CancellationToken;
 use veilr_contract::{
-    ErrorCode, GoUsage, ModelInfo, ProviderConfig, ProviderInfo, ProviderKind, ProviderService,
-    ProviderTestResult, SecretsService, SettingsSection, SettingsService, Tier, UserAction,
-    UserError,
+    CoreEvent, ErrorCode, EventSink, GoUsage, GoUsageEvent, ModelInfo, ProviderConfig,
+    ProviderInfo, ProviderKind, ProviderService, ProviderTestResult, SecretsService,
+    SettingsSection, SettingsService, Tier, UserAction, UserError,
 };
 use veilr_store::KeyringSecretsService;
 
 use crate::openai_compat::preset;
+use crate::opencode_go::{self, OpencodeGoProvider};
 use crate::{
     build_client, provider_for, stream_with_policy, validate_base_url, ApiKey, ChatDelta,
     ChatMessage, ChatRequest, HttpOptions, LlmError, LlmProvider, StreamPolicy,
@@ -23,6 +24,21 @@ use crate::{
 
 /// How long a fetched model list is reused (OCG-003).
 pub const MODEL_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Shortest gap between usage reads while a session is active (OCG-006).
+pub const USAGE_POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
+/// Why the OpenCode Go allowance is being read (OCG-006).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UsagePoll {
+    /// Settings opened: always read.
+    SettingsOpened,
+    /// A session just ended: always read.
+    SessionEnded,
+    /// Periodic tick during a session: read only if the last read is at least
+    /// [`USAGE_POLL_INTERVAL`] old.
+    SessionActive,
+}
 
 /// Longest provider id accepted (it is also the Credential Manager account name).
 const MAX_ID_LEN: usize = 128;
@@ -86,6 +102,8 @@ pub struct LlmProviderService {
     secrets: Arc<KeyringSecretsService>,
     http: reqwest::Client,
     models: Mutex<HashMap<String, (Instant, Vec<ModelInfo>)>>,
+    events: Option<Arc<dyn EventSink>>,
+    last_usage: Mutex<Option<Instant>>,
 }
 
 impl std::fmt::Debug for LlmProviderService {
@@ -118,7 +136,81 @@ impl LlmProviderService {
             secrets,
             http,
             models: Mutex::new(HashMap::new()),
+            events: None,
+            last_usage: Mutex::new(None),
         }
+    }
+
+    /// Sends `opencode_go://usage` events (with the 90% warning, OCG-007) to `sink`.
+    pub fn with_event_sink(mut self, sink: Arc<dyn EventSink>) -> Self {
+        self.events = Some(sink);
+        self
+    }
+
+    /// The first configured OpenCode Go provider.
+    async fn go_config(&self) -> Result<ProviderConfig, UserError> {
+        self.settings
+            .get()
+            .await
+            .providers
+            .into_iter()
+            .find(|p| p.kind == ProviderKind::OpencodeGo)
+            .ok_or_else(|| {
+                UserError::new(
+                    ErrorCode::NotConfigured,
+                    "OpenCode Go isn't set up. Add it in Settings first.",
+                )
+                .with_action(providers_section())
+            })
+    }
+
+    /// Reads the OpenCode Go allowance and emits it with the warning flag (OCG-006,
+    /// OCG-007). Returns `Ok(None)` without a request when `reason` is a session tick and
+    /// the last read is newer than [`USAGE_POLL_INTERVAL`], or when no Go provider is
+    /// configured and the read wasn't asked for by Settings.
+    pub async fn poll_go_usage(&self, reason: UsagePoll) -> Result<Option<GoUsage>, UserError> {
+        if reason == UsagePoll::SessionActive {
+            let recent = self
+                .last_usage
+                .lock()
+                .ok()
+                .and_then(|t| *t)
+                .is_some_and(|t| t.elapsed() < USAGE_POLL_INTERVAL);
+            if recent {
+                return Ok(None);
+            }
+        }
+        let cfg = match self.go_config().await {
+            Ok(c) => c,
+            Err(_) if reason != UsagePoll::SettingsOpened => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if let Ok(mut t) = self.last_usage.lock() {
+            *t = Some(Instant::now());
+        }
+        let key = self
+            .secrets
+            .read_key(&cfg.id)
+            .map_err(UserError::from)?
+            .map(|k| ApiKey::new(k.as_str()))
+            .ok_or_else(|| {
+                UserError::new(
+                    ErrorCode::NotConfigured,
+                    "Add your OpenCode Go API key in Settings.",
+                )
+                .with_action(providers_section())
+            })?;
+        let name = display_name(&cfg).to_owned();
+        let p = OpencodeGoProvider::new(&cfg, key, self.http.clone())
+            .map_err(|e| e.to_user_error(&name))?;
+        let usage = p.usage().await.map_err(|e| e.to_user_error(&name))?;
+        if let Some(sink) = &self.events {
+            sink.emit(CoreEvent::GoUsage(GoUsageEvent {
+                warning: opencode_go::usage_warning(&usage),
+                usage: usage.clone(),
+            }));
+        }
+        Ok(Some(usage))
     }
 
     async fn config(&self, id: &str) -> Result<ProviderConfig, UserError> {
@@ -305,10 +397,8 @@ impl ProviderService for LlmProviderService {
     }
 
     async fn go_usage(&self) -> Result<GoUsage, UserError> {
-        // OpenCode Go is milestone B3 (OCG-006).
-        Err(UserError::new(
-            ErrorCode::NotConfigured,
-            "OpenCode Go usage isn't available in this build yet.",
-        ))
+        self.poll_go_usage(UsagePoll::SettingsOpened)
+            .await?
+            .ok_or_else(|| UserError::internal("OpenCode Go usage couldn't be read. Try again."))
     }
 }
