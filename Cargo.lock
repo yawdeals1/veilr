@@ -5760,6 +5760,7 @@ name = "veilr-context"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "insta",
  "pdf-extract",
  "quick-xml",
@@ -5769,6 +5770,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tiktoken-rs",
  "tokio",
+ "tokio-util",
  "tracing",
  "veilr-contract",
  "veilr-llm",

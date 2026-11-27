@@ -2,6 +2,8 @@
 //!
 //! **Owner: Track B (Intelligence & Data).** Only Track B (Intelligence & Data) edits this crate (see `AGENTS.md`, ownership rules).
 //!
+//! - [`assistant`]: [`VeilrAssistant`], the real `Assistant` for every mode
+//!   (MOD-001..006, CTX-008, LLM-005, LLM-006, LLM-010, HKY-004).
 //! - [`transcript`]: the in-memory transcript of the active session with windowed reads
 //!   (TRN-001, TRN-004), and [`LiveTranscript`], the `TranscriptSink` that fills it and
 //!   persists every final segment.
@@ -16,6 +18,7 @@
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
+pub mod assistant;
 pub mod builder;
 pub mod echo;
 pub mod personal;
@@ -24,6 +27,10 @@ pub mod relevance;
 pub mod tokens;
 pub mod transcript;
 
+pub use assistant::{
+    capture_opts, default_tier, say_guard_message, AssistantParts, ChatBackend, ExchangeRecorder,
+    VeilrAssistant,
+};
 pub use builder::{
     budget_tokens, build, default_window, BuiltContext, ContextInput, PersonalContext,
     ReferenceChunk, TrimReport,
