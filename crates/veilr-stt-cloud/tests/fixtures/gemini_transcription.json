@@ -1,0 +1,11 @@
+{
+  "candidates": [
+    {
+      "content": { "parts": [{ "text": "How would you handle a production outage?\n" }], "role": "model" },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": { "promptTokenCount": 70, "candidatesTokenCount": 9, "totalTokenCount": 79 },
+  "modelVersion": "gemini-2.5-flash"
+}
