@@ -249,6 +249,12 @@ pub struct OverlayState {
     pub tier: Tier,
     /// Capture exclusion status.
     pub capture_exclusion: CaptureExclusion,
+    /// Panel font size, 12..=20 px (USA-003). Follows `Settings.overlay.fontSizePx`.
+    #[serde(default)]
+    pub font_size_px: u8,
+    /// Panel theme (F-OV-08). Follows `Settings.overlay.theme`.
+    #[serde(default)]
+    pub theme: crate::Theme,
 }
 
 /// Arguments of `overlay_set`. Fields left `None` are unchanged.
@@ -596,6 +602,8 @@ pub enum HotkeyAction {
     MoveUp,
     /// Move panel down.
     MoveDown,
+    /// Add a screenshot to the Coding help queue, sent with the next Code request (SCR-005).
+    QueueShot,
 }
 
 /// `hotkey://action` payload.

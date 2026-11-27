@@ -51,4 +51,8 @@ moveModifier: string,
 /**
  * Modifier for a 10 px move with the arrow keys (OVL-007).
  */
-nudgeModifier: string, };
+nudgeModifier: string, 
+/**
+ * Add a screenshot to the Coding help queue (SCR-005); `None` = no shortcut.
+ */
+queueShot?: string | null, };
