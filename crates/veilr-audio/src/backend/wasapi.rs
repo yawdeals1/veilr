@@ -56,7 +56,8 @@ impl AudioBackend for WasapiBackend {
     ) -> Result<OpenedStream, CaptureError> {
         let stop = Arc::new(AtomicBool::new(false));
         let alive = Arc::new(AtomicBool::new(true));
-        let (tx, rx) = mpsc::sync_channel::<Result<(StreamFormat, RingReader), CaptureError>>(1);
+        type Setup = Result<(StreamFormat, Option<String>, RingReader), CaptureError>;
+        let (tx, rx) = mpsc::sync_channel::<Setup>(1);
         let id = device_id.map(str::to_owned);
         let (t_stop, t_alive) = (stop.clone(), alive.clone());
         let name = match endpoint {
@@ -76,7 +77,10 @@ impl AudioBackend for WasapiBackend {
                     }
                 };
                 let (writer, reader) = ring(stream.format.sample_rate, stream.format.channels);
-                if tx.send(Ok((stream.format, reader))).is_err() {
+                if tx
+                    .send(Ok((stream.format, stream.device_id.clone(), reader)))
+                    .is_err()
+                {
                     t_alive.store(false, Ordering::Release);
                     return;
                 }
@@ -89,7 +93,8 @@ impl AudioBackend for WasapiBackend {
             .map_err(|e| CaptureError::Os(e.to_string()))?;
         let handle = CaptureHandle::new(stop, alive, thread);
         match rx.recv() {
-            Ok(Ok((format, reader))) => Ok(OpenedStream {
+            Ok(Ok((format, device_id, reader))) => Ok(OpenedStream {
+                device_id,
                 format,
                 reader,
                 handle,
@@ -100,22 +105,46 @@ impl AudioBackend for WasapiBackend {
             )),
         }
     }
+
+    fn default_device_id(&self, endpoint: Endpoint) -> Option<String> {
+        // Called from the engine's supervisor thread every 500 ms: no thread per call.
+        let _com = Com::init();
+        let dir = direction(endpoint);
+        DeviceEnumerator::new()
+            .and_then(|en| en.get_default_device_for_role(dir, default_role(dir)))
+            .and_then(|d| d.get_id())
+            .ok()
+    }
 }
 
-/// Per-thread COM initialisation (MTA), undone on drop.
-struct Com;
+/// Per-thread COM initialisation (MTA), undone on drop when it succeeded.
+struct Com {
+    owned: bool,
+}
 
 impl Com {
     fn init() -> Self {
-        // S_FALSE (already initialised) is fine; a real failure surfaces on first use.
-        let _ = initialize_mta();
-        Com
+        // S_OK and S_FALSE (already initialised) both need a matching uninitialise.
+        // RPC_E_CHANGED_MODE (the thread is already STA) leaves COM usable and must not be
+        // balanced. Any other failure surfaces on first use.
+        Com {
+            owned: initialize_mta().is_ok(),
+        }
     }
 }
 
 impl Drop for Com {
     fn drop(&mut self) {
-        deinitialize();
+        if self.owned {
+            deinitialize();
+        }
+    }
+}
+
+fn direction(endpoint: Endpoint) -> Direction {
+    match endpoint {
+        Endpoint::Mic => Direction::Capture,
+        Endpoint::Loopback => Direction::Render,
     }
 }
 
@@ -169,15 +198,14 @@ struct Stream {
     event: Handle,
     format: StreamFormat,
     buffer_frames: usize,
+    /// Endpoint id of the opened device.
+    device_id: Option<String>,
 }
 
 impl Stream {
     fn open(endpoint: Endpoint, device_id: Option<&str>) -> Result<Self, CaptureError> {
         let en = DeviceEnumerator::new().map_err(os)?;
-        let dir = match endpoint {
-            Endpoint::Mic => Direction::Capture,
-            Endpoint::Loopback => Direction::Render,
-        };
+        let dir = direction(endpoint);
         let device = match device_id {
             Some(id) => en
                 .get_device(id)
@@ -189,6 +217,7 @@ impl Stream {
         if device.get_direction() != dir {
             return Err(CaptureError::DeviceNotFound);
         }
+        let opened_id = device.get_id().ok();
         let mut client = device.get_iaudioclient().map_err(os)?;
         let mix = client.get_mixformat().map_err(os)?;
         let sample_rate = mix.get_samplespersec();
@@ -222,6 +251,7 @@ impl Stream {
                 channels,
             },
             buffer_frames,
+            device_id: opened_id,
         })
     }
 

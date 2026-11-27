@@ -21,7 +21,8 @@ let overlay: OverlayState = {
   captureExclusion: "excluded",
 };
 
-let listening: ListeningState = { mic: "off", system: "off" };
+// As in a running session, so the header indicator and Pause button can be tried in the browser.
+let listening: ListeningState = { mic: "listening", system: "listening" };
 const running = new Map<string, () => void>();
 
 const models: SttModelInfo[] = [
@@ -66,7 +67,10 @@ export const overlayHandlers: Handlers = {
 
   listening_get: () => listening,
   listening_set: ({ mic, system }) => {
-    listening = { mic: mic ? "listening" : "off", system: system ? "listening" : "off" };
+    // Like the Core: resume/pause an open channel; off and disconnected channels stay as they are.
+    const next = (c: ListeningState["mic"], on: boolean) =>
+      c === "off" || c === "disconnected" ? c : on ? "listening" : "paused";
+    listening = { mic: next(listening.mic, mic), system: next(listening.system, system) };
     emit("state://listening", listening);
     return listening;
   },

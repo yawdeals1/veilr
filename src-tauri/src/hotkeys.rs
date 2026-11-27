@@ -6,8 +6,8 @@
 //! show the panel with a setup prompt (HKY-004). Every press is also emitted as
 //! `hotkey://action` for UI-side effects such as focusing the Ask input.
 //!
-//! Pause/resume listening only emits `hotkey://action` until the audio pipeline exists
-//! (A2/A3). Live re-registration on settings change is A4-10.
+//! Pause/resume listening toggles the audio engine ([`crate::audio::toggle_paused`],
+//! AUD-007). Live re-registration on settings change is A4-10.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -136,8 +136,10 @@ pub fn dispatch(app: &AppHandle, b: Binding) {
             ai::cancel_current(app);
             Ok(())
         }
-        // No audio pipeline yet (A2/A3): the press is only emitted below.
-        HotkeyAction::ToggleListening => Ok(()),
+        HotkeyAction::ToggleListening => {
+            crate::audio::toggle_paused(app);
+            Ok(())
+        }
         a => match (ai::mode_for(a), Direction::from_action(a)) {
             (Some(mode), _) => {
                 ai::start_from_hotkey(app, mode);
