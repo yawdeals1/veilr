@@ -29,7 +29,7 @@ Coordinator board for **Track A** only. Track A and Track B run in parallel and 
 
 ## Progress
 
-- [ ] **A1** Overlay spike and app shell (10 issues)
+- [x] **A1** Overlay spike and app shell (10 issues)
 - [ ] **A2** Audio capture (8 issues)
 - [ ] **A3** VAD, local STT and audio pipeline (6 issues)
 - [ ] **A4** Overlay UI, screen capture and commands (12 issues)
@@ -54,34 +54,34 @@ Total: 5 milestones, 44 issues.
 | [#9](https://github.com/yawdeals1/veilr/issues/9) | **A1-09** Spike: xcap vs windows-capture | S | SRS-B2 |
 | [#10](https://github.com/yawdeals1/veilr/issues/10) | **A1-10** Start the capture matrix | S | SRS §10.1 manual |
 
-- [ ] **A1-01 Window configuration for overlay, settings, library, onboarding**
+- [x] **A1-01 Window configuration for overlay, settings, library, onboarding**
   - What: Configure the overlay window (transparent, no decorations, always on top, skip taskbar, no shadow, 420x560, min 320x200) and the settings, library and onboarding windows. Closing the overlay hides it instead of destroying it.
   - Done when: All four windows open from the app; overlay has no taskbar entry; hide/show keeps state and scroll position.
-- [ ] **A1-02 Capture exclusion with WDA_EXCLUDEFROMCAPTURE and fallback**
+- [x] **A1-02 Capture exclusion with WDA_EXCLUDEFROMCAPTURE and fallback**
   - What: Spike Tauri `contentProtected` vs a direct `SetWindowDisplayAffinity` call and record findings in `docs/decisions/wda.md`. Implement `exclude_from_capture` with `WDA_MONITOR` fallback that emits a user warning. Re-apply after any native window recreate. Apply to every window that can appear during a call.
   - Done when: Overlay is absent from Snipping Tool captures; forced failure path shows the warning banner; decision doc written.
-- [ ] **A1-03 No-activate overlay (WS_EX_NOACTIVATE)**
+- [x] **A1-03 No-activate overlay (WS_EX_NOACTIVATE)**
   - What: Show the overlay without stealing keyboard focus; only take focus for Ask anything.
   - Done when: Showing the panel via hotkey leaves focus in the previous app; Ask hotkey focuses the input.
-- [ ] **A1-04 Click-through mode**
+- [x] **A1-04 Click-through mode**
   - What: Toggle click-through with `set_ignore_cursor_events`; emit `state://overlay` so the header shows the indicator.
   - Done when: Clicks pass to windows behind the panel while on; hotkeys still work; indicator visible.
-- [ ] **A1-05 Move overlay by hotkey**
+- [x] **A1-05 Move overlay by hotkey**
   - What: Ctrl+Arrow moves 40 px, Ctrl+Shift+Arrow 10 px, clamped to the current monitor's work area.
   - Done when: Panel cannot be moved off the work area; step sizes are correct.
-- [ ] **A1-06 Single instance**
+- [x] **A1-06 Single instance**
   - What: Use the single-instance plugin so a second launch focuses the existing instance.
   - Done when: Launching twice leaves one process and shows the existing overlay.
-- [ ] **A1-07 System tray menu**
+- [x] **A1-07 System tray menu**
   - What: Tray icon with Show/Hide, Start/End session, Settings, Session library, Quit. Session items call the `SessionService` mock.
   - Done when: Every tray item works; Start/End toggles label based on mock session state.
-- [ ] **A1-08 Global hotkeys with default bindings**
+- [x] **A1-08 Global hotkeys with default bindings**
   - What: Register every PRD §7.2 default from `Settings` (via the `SettingsService` mock). Dispatch actions in the Core (not the UI) and emit `hotkey://action`. AI hotkeys call the `Assistant` mock. When no provider is configured, show the panel with a setup prompt.
   - Done when: All default hotkeys fire while the panel is hidden or click-through; not-configured path shows the setup prompt.
-- [ ] **A1-09 Spike: xcap vs windows-capture**
+- [x] **A1-09 Spike: xcap vs windows-capture**
   - What: Compare 1080p capture timing and two-monitor reliability. Record the choice in `docs/decisions/screen-capture.md`.
   - Done when: Decision doc with numbers and a chosen crate (license checked against CON-05).
-- [ ] **A1-10 Start the capture matrix**
+- [x] **A1-10 Start the capture matrix**
   - What: Create `docs/testing/capture-matrix.md` with the test procedure and results for Snipping Tool.
   - Done when: Matrix file exists with dated Snipping Tool results.
 
