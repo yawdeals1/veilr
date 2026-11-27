@@ -7,8 +7,8 @@
 //!
 //! - [`DeepgramEngine`]: live WebSocket streaming with interim results (STT-004).
 //! - [`UtteranceEngine`] over a [`Transcriber`]: buffers each VAD utterance, sends it as
-//!   an in-memory WAV and emits the final text. Transcriber: [`OpenAiTranscriber`]
-//!   (OpenAI, STT-005).
+//!   an in-memory WAV and emits the final text. Transcribers: [`OpenAiTranscriber`]
+//!   (OpenAI, STT-005, and Groq, STT-006) and [`GeminiTranscriber`] (STT-006).
 //! - Failures are shown once per failure streak with the "switch to local
 //!   transcription" action and retried with 1, 2, 4, 8 ... 30 s [`Backoff`] (STT-009).
 //! - `SttConfig::language` is passed to every engine; `""` or `"auto"` lets the
@@ -22,6 +22,7 @@ pub mod audio;
 pub mod backoff;
 pub mod deepgram;
 pub mod error;
+pub mod gemini;
 pub mod keys;
 pub mod openai;
 pub mod utterance;
@@ -31,6 +32,7 @@ use std::sync::Arc;
 pub use backoff::{Backoff, BACKOFF_MAX, BACKOFF_START};
 pub use deepgram::DeepgramEngine;
 pub use error::SttError;
+pub use gemini::GeminiTranscriber;
 pub use keys::{KeySource, MemoryKeys, DEEPGRAM_KEY_ID, GEMINI_KEY_ID, GROQ_KEY_ID, OPENAI_KEY_ID};
 pub use openai::OpenAiTranscriber;
 pub use utterance::{Transcriber, UtteranceEngine, UtteranceOptions};
@@ -46,7 +48,15 @@ pub fn cloud_engines(
 ) -> Result<Vec<Arc<dyn SttEngine>>, SttError> {
     Ok(vec![
         Arc::new(DeepgramEngine::new(Arc::clone(&keys))?),
-        Arc::new(UtteranceEngine::new(OpenAiTranscriber::openai(keys, http))),
+        Arc::new(UtteranceEngine::new(OpenAiTranscriber::openai(
+            Arc::clone(&keys),
+            http.clone(),
+        ))),
+        Arc::new(UtteranceEngine::new(OpenAiTranscriber::groq(
+            Arc::clone(&keys),
+            http.clone(),
+        ))),
+        Arc::new(UtteranceEngine::new(GeminiTranscriber::new(keys, http))),
     ])
 }
 
@@ -183,6 +193,14 @@ mod tests {
             .iter()
             .map(|e| e.id())
             .collect();
-        assert_eq!(ids, [SttEngineId::Deepgram, SttEngineId::OpenAi]);
+        assert_eq!(
+            ids,
+            [
+                SttEngineId::Deepgram,
+                SttEngineId::OpenAi,
+                SttEngineId::Groq,
+                SttEngineId::Gemini
+            ]
+        );
     }
 }
