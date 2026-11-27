@@ -30,7 +30,10 @@ if (-not (Test-Path $exe)) {
   $url = "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip"
   Write-Host "Downloading msedgedriver $version from $url"
   Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
-  Expand-Archive -Path $zip -DestinationPath $dir -Force
+  # Not Expand-Archive: launched from PowerShell 7 (as GitHub's `run` steps are),
+  # Windows PowerShell inherits a PSModulePath that loads an incompatible Archive module.
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $zip).Path, (Resolve-Path $dir).Path)
   Remove-Item $zip
 }
 (Resolve-Path $exe).Path

@@ -19,8 +19,15 @@ let driver: ChildProcess | undefined;
 
 /** Runs a command from the repo root; returns its stdout when `capture` is set. */
 function run(cmd: string, args: string[], capture = false): string {
-  const r = spawnSync(cmd, args, {
+  // One command string (args quoted) through the shell, so `pnpm.cmd` resolves on Windows.
+  const line = [cmd, ...args.map((a) => (/\s/.test(a) ? `"${a}"` : a))].join(" ");
+  const env = { ...process.env };
+  // PowerShell 7 (GitHub's `run` shell) exports a PSModulePath that makes Windows
+  // PowerShell 5.1 load incompatible modules; let 5.1 use its own default.
+  delete env.PSModulePath;
+  const r = spawnSync(line, {
     cwd: root,
+    env,
     encoding: "utf8",
     shell: true,
     stdio: ["ignore", capture ? "pipe" : "inherit", "inherit"],
