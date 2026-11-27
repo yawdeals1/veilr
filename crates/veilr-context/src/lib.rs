@@ -9,12 +9,15 @@
 //! - [`prompts`]: the embedded prompt templates (CTX-006, CTX-007).
 //! - [`builder`]: assembles a request from prompt, personal context, transcript,
 //!   screenshots, thread and user text within the tier's token budget (CTX-001..005).
+//! - [`personal`]: profile, résumé and reference documents, text extraction, and
+//!   [`SqlitePersonalService`], the real `PersonalService` (PCX-001..003, PCX-008).
 //! - [`tokens`]: token counting for budgets.
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
 pub mod builder;
 pub mod echo;
+pub mod personal;
 pub mod prompts;
 pub mod tokens;
 pub mod transcript;
@@ -24,6 +27,7 @@ pub use builder::{
     ReferenceChunk, TrimReport,
 };
 pub use echo::{EchoConfig, EchoDetector, EchoVerdict};
+pub use personal::{PersonalError, PersonalTexts, SqlitePersonalService};
 pub use prompts::{system_prompt, PromptKind, PromptVars};
 pub use transcript::{
     format_line, LiveTranscript, SegmentPersister, TranscriptConfig, TranscriptLine,
