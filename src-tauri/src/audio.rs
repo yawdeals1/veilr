@@ -5,6 +5,9 @@
 //! - `AudioSettings` changes (device ids, per-channel enable) are applied live (AUD-008,
 //!   F-AU-07): only the channel that changed is reopened.
 //! - Frames go to a [`NullFrameSink`] until A3 adds VAD and STT.
+//! - Pause/resume (`listening_set`, the Ctrl+Shift+L hotkey) keeps streams open and
+//!   only stops frames (AUD-007). Device loss and default-device changes are handled
+//!   inside the engine (AUD-005, REL-002).
 //!
 //! Engine calls open devices and join threads, so they run on the blocking pool, one at
 //! a time, from a single task that watches both inputs.
@@ -82,6 +85,21 @@ async fn follow(
             r = active.changed() => if r.is_err() { break },
         }
     }
+}
+
+/// The pause/resume hotkey (F-AU-08, AUD-007): toggles both channels off the calling
+/// thread. The engine emits `state://listening` as soon as the flags flip.
+pub fn toggle_paused(app: &AppHandle) {
+    let Some(engine) = app.try_state::<Audio>().map(|a| a.inner().clone()) else {
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        run_blocking(move || {
+            let s = engine.toggle_paused();
+            tracing::info!(mic = ?s.mic, system = ?s.system, "listening toggled");
+        })
+        .await;
+    });
 }
 
 async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) {

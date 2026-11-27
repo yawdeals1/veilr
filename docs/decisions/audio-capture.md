@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Task | A2-01, A2-02 (with A2-03 to A2-05 built on it) |
-| Requirements | AUD-001 to AUD-004, AUD-006, AUD-008, SRS A.2, POR-001 |
+| Task | A2-01, A2-02 (with A2-03 to A2-08 built on it) |
+| Requirements | AUD-001 to AUD-009, REL-002, SRS A.2, POR-001 |
 | Date | 27 November 2026 |
 | Status | Decided |
 | Versions checked | `wasapi` 0.27.0, `ringbuf` 0.6.0, `rubato` 4.0.0, Windows 11 (build 26300) |
@@ -37,6 +37,33 @@ The spec calls it a "callback", but with `wasapi` it is a per-stream thread that
 ## Gap-fill (SRS A.2)
 
 `GapFiller` (`gapfill.rs`) counts the frames a stream produces. When no packet has arrived for 60 ms, it pushes silence up to the wall-clock position. Silence is only inserted while the device is idle, never between packets that are still flowing. So device-clock drift never cuts into speech, and any drift that has built up is corrected at the next quiet stretch. Unit test: a 60 s gap stays within 1 ms of the clock. Live test: idle loopback gave 2.01 s of audio in 2 s.
+
+## Device changes and loss (A2-06: AUD-005, REL-002)
+
+**Decision: poll, don't subscribe.** A supervisor thread in the engine runs every 500 ms. For each wanted channel it:
+
+- reopens a stream whose capture thread has ended (WASAPI returns `AUDCLNT_E_DEVICE_INVALIDATED` when the device is unplugged);
+- reopens a channel that follows the default (no device id in settings) when `default_device_id` no longer matches the endpoint the stream opened;
+- retries a `Disconnected` channel quietly on every pass until a device is back.
+
+`wasapi` 0.27 does expose `IMMNotificationClient` callbacks. We don't use them, because they fire on a COM worker thread and would still need a thread to do the reopen, and they bring a callback-lifetime problem to solve. The poll is one `GetDefaultAudioEndpoint` per channel, about 5 ms with COM set-up (20 polls took 108 ms here). Worst case from change to reopen is 500 ms plus the open, inside the 2 s budget.
+
+The first failure after a loss emits one `UserError` and `state://listening` with the channel `Disconnected`. Later retries log nothing and emit nothing until the device is back. The session stays active the whole time. A reopened stream starts a new worker with `t0_ms = now`, so timestamps stay on the wall clock.
+
+## Pause (A2-07: AUD-007, F-AU-08)
+
+Pause is two atomic flags, one per channel, read by the workers. While a channel is paused, its stream and worker keep running and the ring keeps draining, so nothing overflows and `t_ms` keeps counting. Frames are dropped before the `FrameSink`, and the meter reads 0. `set_listening` / `toggle_paused` never touch devices, so they return and emit `state://listening` at once, well inside 200 ms. Ending the session (`set_active(false)`) clears the pause.
+
+`listening_set { mic, system }` means resume (true) or pause (false) per channel. It never opens a channel that settings turn off. The Ctrl+Shift+L hotkey pauses both channels if either is listening, otherwise it resumes both.
+
+## Dev-only WAV dump (A2-08: AUD-009)
+
+The `debug-wav` cargo feature (on `veilr-audio`, passed through by `veilr`) compiles `debug_wav.rs`. Without it, no code that writes audio exists in the binary. Enabling it in a release build is a `compile_error!`. Each worker writes what it would send to STT, as 16 kHz mono 16-bit PCM, to `$VEILR_DEBUG_WAV_DIR` (default `%TEMP%\veilr-debug-wav`). There is one file per opened stream: `you-<unix ms>.wav` and `them-<unix ms>.wav`. The header is rewritten every second, so a crash still leaves a playable file. Paused audio isn't written. We wrote the header by hand (44 bytes), so no new dependency was needed.
+
+```powershell
+pnpm tauri dev --features debug-wav
+cargo test -p veilr-audio --features debug-wav --test live_wasapi engine_end_to_end -- --ignored --nocapture
+```
 
 ## Measured on this machine (Realtek, 48 kHz stereo endpoints)
 

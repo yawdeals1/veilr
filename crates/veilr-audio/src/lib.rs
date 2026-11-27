@@ -14,8 +14,15 @@
 //! from `AudioSettings`, and emits `state://listening`, `audio://levels` and device errors
 //! through the contract's `EventSink`.
 
+// AUD-009: raw audio is never written to disk in a release build. The WAV dump is a
+// dev-only feature, and enabling it in a release build is a compile error.
+#[cfg(all(feature = "debug-wav", not(debug_assertions)))]
+compile_error!("the `debug-wav` feature is for dev builds only; release builds must never write audio (AUD-009)");
+
 pub mod backend;
 pub mod convert;
+#[cfg(feature = "debug-wav")]
+pub mod debug_wav;
 pub mod engine;
 pub mod gapfill;
 pub mod level;

@@ -87,6 +87,9 @@ impl Drop for CaptureHandle {
 /// An opened stream: its format, the worker end of its ring and the handle that keeps
 /// it running.
 pub struct OpenedStream {
+    /// Endpoint id the stream actually opened (the resolved default when none was asked
+    /// for). `None` when the backend can't tell; default-change detection is then off.
+    pub device_id: Option<String>,
     /// Format of the samples in `reader`.
     pub format: StreamFormat,
     /// Worker end of the ring.
@@ -105,6 +108,12 @@ pub trait AudioBackend: Send + Sync {
         endpoint: Endpoint,
         device_id: Option<&str>,
     ) -> Result<OpenedStream, CaptureError>;
+    /// Id of the current role default for `endpoint` (AUD-005). The engine polls this to
+    /// notice a default-device change. `None` when there is no default or it can't be read.
+    fn default_device_id(&self, endpoint: Endpoint) -> Option<String> {
+        let _ = endpoint;
+        None
+    }
 }
 
 /// The platform backend.

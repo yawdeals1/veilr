@@ -47,6 +47,8 @@ pub fn run() {
             commands::overlay_get,
             commands::overlay_set,
             commands::devices_list,
+            commands::listening_get,
+            commands::listening_set,
             commands::window_open,
         ])
         .setup(|app| {

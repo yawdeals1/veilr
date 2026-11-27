@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
-use veilr_contract::{AppWindow, AudioDevices, OverlayPatch, OverlayState, UserError};
+use veilr_contract::{
+    AppWindow, AudioDevices, ListeningState, OverlayPatch, OverlayState, UserError,
+};
 
 use crate::wm::{self, overlay::OverlayController};
 
@@ -31,6 +33,26 @@ pub async fn devices_list(
     tauri::async_runtime::spawn_blocking(move || engine.list_devices())
         .await
         .map_err(|_| UserError::internal("Listing audio devices failed. Try again."))?
+}
+
+/// `listening_get`: current per-channel listening state.
+#[tauri::command]
+pub fn listening_get(audio: State<'_, crate::audio::Audio>) -> ListeningState {
+    audio.state()
+}
+
+/// `listening_set`: resume (true) or pause (false) each channel (AUD-007). Streams stay
+/// open; the new state is also emitted as `state://listening`.
+#[tauri::command]
+pub async fn listening_set(
+    audio: State<'_, crate::audio::Audio>,
+    mic: bool,
+    system: bool,
+) -> Result<ListeningState, UserError> {
+    let engine = audio.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.set_listening(mic, system))
+        .await
+        .map_err(|_| UserError::internal("Pausing or resuming listening failed. Try again."))
 }
 
 /// `window_open`: show a window, creating it if needed.
