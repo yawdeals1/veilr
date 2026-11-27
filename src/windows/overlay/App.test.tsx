@@ -49,6 +49,31 @@ describe("overlay", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("shows pause/resume in the header (AUD-007, F-AU-08)", async () => {
+    render(<App />);
+    expect(await screen.findByText("listening")).toBeInTheDocument();
+    await act(async () => {
+      screen.getByRole("button", { name: "Pause" }).click();
+      await Promise.resolve();
+    });
+    expect(screen.getByText("paused")).toBeInTheDocument();
+    expect(screen.queryByText("listening")).toBeNull();
+    await act(async () => {
+      screen.getByRole("button", { name: "Resume" }).click();
+      await Promise.resolve();
+    });
+    expect(screen.getByText("listening")).toBeInTheDocument();
+  });
+
+  it("shows a disconnected channel from state://listening (REL-002)", async () => {
+    render(<App />);
+    await screen.findByText("listening");
+    act(() => emit("state://listening", { mic: "disconnected", system: "listening" }));
+    expect(screen.getByText("You: disconnected")).toBeInTheDocument();
+    act(() => emit("state://listening", { mic: "listening", system: "listening" }));
+    expect(screen.queryByText("You: disconnected")).toBeNull();
+  });
+
   it("shows the click-through indicator from state://overlay", async () => {
     render(<App />);
     expect(await screen.findByText("fast")).toBeInTheDocument();
