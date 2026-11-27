@@ -12,6 +12,8 @@ pub mod capture_test;
 pub mod commands;
 pub mod events;
 pub mod hotkeys;
+pub mod logging;
+pub mod panic;
 pub mod settings_sync;
 pub mod stt;
 pub mod tray;
@@ -20,7 +22,6 @@ pub mod wm;
 use std::sync::Arc;
 
 use tauri::Manager;
-use veilr_contract::redact::RedactingMakeWriter;
 
 use crate::events::TauriEventSink;
 use crate::wm::overlay::{OverlayController, OverlayGeometry, PlacementSaver};
@@ -121,12 +122,9 @@ pub fn run() {
     }
 }
 
-/// Console logging through the redaction layer (SET-003). File logging comes in A5-03.
+/// Redacted console and rotating file logs (SET-003, SRS §6.1), then the global panic
+/// hook that logs and flushes (REL-004).
 fn init_logging() {
-    use tracing_subscriber::EnvFilter;
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(RedactingMakeWriter::new(std::io::stderr))
-        .try_init();
+    logging::init();
+    panic::install();
 }
