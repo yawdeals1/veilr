@@ -1,3 +1,25 @@
 //! Mic and loopback capture, ring buffers, resampling and VAD for Veilr.
 //!
 //! **Owner: Track A (Native & Shell).** Only Track A (Native & Shell) edits this crate (see `AGENTS.md`, ownership rules).
+//!
+//! Pipeline per channel (SRS A.2):
+//!
+//! ```text
+//! WASAPI stream thread ──(lock-free ring, 2 s)──▶ worker thread ──▶ FrameSink
+//!  mic: shared mode          ring.rs                downmix + rubato    (16 kHz mono f32)
+//!  them: loopback            gapfill.rs             RMS → LevelMeter ──▶ audio://levels @ 10 Hz
+//! ```
+//!
+//! [`AudioEngine`] owns both channels, applies device selection and per-channel enable
+//! from `AudioSettings`, and emits `state://listening`, `audio://levels` and device errors
+//! through the contract's `EventSink`.
+
+pub mod backend;
+pub mod convert;
+pub mod engine;
+pub mod gapfill;
+pub mod level;
+pub mod ring;
+
+pub use backend::{platform, AudioBackend, CaptureError, Endpoint, StreamFormat};
+pub use engine::{AudioEngine, FrameSink, NullFrameSink};

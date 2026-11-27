@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
-use veilr_contract::{AppWindow, OverlayPatch, OverlayState, UserError};
+use veilr_contract::{AppWindow, AudioDevices, OverlayPatch, OverlayState, UserError};
 
 use crate::wm::{self, overlay::OverlayController};
 
@@ -20,6 +20,17 @@ pub fn overlay_get(ctl: State<'_, Arc<OverlayController>>) -> OverlayState {
 #[tauri::command]
 pub fn overlay_set(app: AppHandle, patch: OverlayPatch) -> Result<OverlayState, UserError> {
     wm::overlay::apply_patch(&app, patch)
+}
+
+/// `devices_list`: mic and output endpoints for the device pickers (F-AU-07).
+#[tauri::command]
+pub async fn devices_list(
+    audio: State<'_, crate::audio::Audio>,
+) -> Result<AudioDevices, UserError> {
+    let engine = audio.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.list_devices())
+        .await
+        .map_err(|_| UserError::internal("Listing audio devices failed. Try again."))?
 }
 
 /// `window_open`: show a window, creating it if needed.

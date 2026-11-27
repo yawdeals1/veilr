@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "veilr"
 description = "Veilr app shell: windows, hotkeys, tray, audio pipeline and Tauri commands."
 version.workspace = true
@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 veilr-contract = { workspace = true, features = ["mock"] }
+veilr-audio = { path = "../crates/veilr-audio" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
