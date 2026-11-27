@@ -6,15 +6,18 @@
 //!   (TRN-001, TRN-004), and [`LiveTranscript`], the `TranscriptSink` that fills it and
 //!   persists every final segment.
 //! - [`echo`]: marks "You" finals that echo "Them" speech (STT-011).
+//! - [`prompts`]: the embedded prompt templates (CTX-006, CTX-007).
 //! - [`tokens`]: token counting for budgets.
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
 pub mod echo;
+pub mod prompts;
 pub mod tokens;
 pub mod transcript;
 
 pub use echo::{EchoConfig, EchoDetector, EchoVerdict};
+pub use prompts::{system_prompt, PromptKind, PromptVars};
 pub use transcript::{
     format_line, LiveTranscript, SegmentPersister, TranscriptConfig, TranscriptStore,
     TranscriptWindow, WindowRead,
