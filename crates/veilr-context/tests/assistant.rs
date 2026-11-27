@@ -224,6 +224,7 @@ fn harness_with(
         transcript: store,
         personal,
         recorder: Some(recorder.clone()),
+        summaries: None,
     });
     Harness {
         assistant,
@@ -741,6 +742,7 @@ async fn no_session_means_nothing_is_recorded() {
         transcript: Arc::new(TranscriptStore::new()),
         personal: None,
         recorder: Some(recorder.clone()),
+        summaries: None,
     });
     let sink = CollectingResponseSink::new();
     assistant.run(ask("hi"), sink.clone()).await.unwrap();
@@ -866,6 +868,7 @@ async fn say_with_only_you_speech_says_so_instead_of_guessing() {
         transcript: store,
         personal: None,
         recorder: Some(h.recorder.clone()),
+        summaries: None,
     });
 
     let sink = CollectingResponseSink::new();
@@ -955,6 +958,7 @@ async fn say_guard_ignores_them_speech_outside_the_window() {
         transcript: store,
         personal: None,
         recorder: None,
+        summaries: None,
     });
     let sink = CollectingResponseSink::new();
     assistant

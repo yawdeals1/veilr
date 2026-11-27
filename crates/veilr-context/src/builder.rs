@@ -47,6 +47,7 @@ pub const EARLIER_OMITTED: &str = "(Earlier parts of the conversation are not in
 pub const NOTHING_SAID: &str = "(Nothing has been transcribed yet.)";
 
 const TRANSCRIPT_HEADING: &str = "# Conversation transcript";
+const SUMMARIES_HEADING: &str = "# Earlier parts of the conversation (summarised)";
 const REQUEST_HEADING: &str = "# Request";
 const PROFILE_HEADING: &str = "# About the user";
 const RESUME_HEADING: &str = "# The user's résumé";
@@ -138,6 +139,10 @@ pub struct ContextInput {
     pub transcript: Option<Vec<TranscriptLine>>,
     /// The window already misses its oldest part (memory cap or token cap).
     pub transcript_truncated: bool,
+    /// Rolling summaries of the parts before `transcript`, oldest first, each already
+    /// formatted with its time range (CTX-004, Recap and Notes on long sessions). Never
+    /// trimmed: they are short by design. Only used when `transcript` is `Some`.
+    pub summaries: Vec<String>,
     /// Personal context, when on for this mode.
     pub personal: Option<PersonalContext>,
     /// Screenshots, in order (SCR-005 allows up to 4 for Code).
@@ -157,6 +162,7 @@ impl ContextInput {
             budget_tokens,
             transcript: None,
             transcript_truncated: false,
+            summaries: Vec::new(),
             personal: None,
             images: Vec::new(),
             thread: Vec::new(),
@@ -353,6 +359,7 @@ pub fn build(input: ContextInput) -> BuiltContext {
         budget_tokens: budget,
         transcript,
         transcript_truncated,
+        summaries,
         personal,
         images,
         thread,
@@ -360,6 +367,15 @@ pub fn build(input: ContextInput) -> BuiltContext {
     } = input;
     let mut report = TrimReport::default();
     let include_transcript = transcript.is_some();
+    let summaries: Vec<String> = if include_transcript {
+        summaries
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     // Fixed parts: never trimmed.
     let system_base = system_prompt(PromptKind::Mode(mode), &vars);
@@ -378,6 +394,14 @@ pub fn build(input: ContextInput) -> BuiltContext {
     if include_transcript {
         // Heading plus the "earlier parts" note, which trimming may add.
         fixed += tokens::count(TRANSCRIPT_HEADING) + tokens::count(EARLIER_OMITTED) + 4;
+    }
+    if !summaries.is_empty() {
+        fixed += tokens::count(SUMMARIES_HEADING)
+            + 4
+            + summaries
+                .iter()
+                .map(|s| tokens::count(s) + 2)
+                .sum::<usize>();
     }
     if !images.is_empty() {
         fixed += 8; // "(N screenshots attached.)"
@@ -460,6 +484,14 @@ pub fn build(input: ContextInput) -> BuiltContext {
 
     // Request message: transcript, request, screenshots.
     let mut text = String::new();
+    if !summaries.is_empty() {
+        text.push_str(SUMMARIES_HEADING);
+        text.push_str("\n\n");
+        for s in &summaries {
+            text.push_str(s);
+            text.push_str("\n\n");
+        }
+    }
     if include_transcript {
         text.push_str(TRANSCRIPT_HEADING);
         text.push_str("\n\n");
@@ -468,7 +500,7 @@ pub fn build(input: ContextInput) -> BuiltContext {
         if omitted {
             text.push_str(EARLIER_OMITTED);
             text.push('\n');
-        } else if kept.is_empty() {
+        } else if kept.is_empty() && summaries.is_empty() {
             text.push_str(NOTHING_SAID);
             text.push('\n');
         }
@@ -679,6 +711,32 @@ mod tests {
         let msg = request_text(&build(i));
         assert!(!msg.contains(TRANSCRIPT_HEADING));
         assert!(msg.contains("What should I say next?"));
+    }
+
+    #[test]
+    fn summaries_come_before_the_transcript_and_are_never_trimmed() {
+        let mut i = ContextInput::new(Mode::Recap, usize::MAX);
+        i.transcript = Some((0..20).map(line).collect());
+        i.summaries = vec![
+            "[00:00–10:00]\n- They agreed the budget.".into(),
+            "  ".into(),
+        ];
+        let full = build(i.clone());
+        let msg = request_text(&full);
+        let s = msg.find(SUMMARIES_HEADING).unwrap();
+        let t = msg.find(TRANSCRIPT_HEADING).unwrap();
+        assert!(s < t);
+        assert!(msg.contains("- They agreed the budget."));
+        assert!(!msg.contains(EARLIER_OMITTED));
+
+        i.budget_tokens = full.input_tokens - 30;
+        let b = build(i.clone());
+        assert!(b.report.transcript_lines_dropped > 0);
+        assert!(request_text(&b).contains("- They agreed the budget."));
+
+        // Without a transcript, summaries are left out too.
+        i.transcript = None;
+        assert!(!request_text(&build(i)).contains(SUMMARIES_HEADING));
     }
 
     #[test]

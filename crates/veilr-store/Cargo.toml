@@ -15,7 +15,7 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-time = { version = "0.3.45", features = ["formatting"] }
+time = { version = "0.3.45", features = ["formatting", "parsing", "local-offset", "macros"] }
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
@@ -29,6 +29,7 @@ workspace = true
 keyring = { version = "3.6.3", features = ["windows-native"] }
 
 [dev-dependencies]
+insta = "1.49.0"
 tempfile = "3.27.0"
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 tracing-subscriber.workspace = true

@@ -3344,6 +3344,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "num_threads"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cabcc654086861f9e1bc5115258de62ef92c79b20f4615a1b0cc57c4e82027d4"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "objc2"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5605,7 +5614,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
 dependencies = [
  "deranged",
+ "libc",
  "num-conv",
+ "num_threads",
  "powerfmt",
  "serde_core",
  "time-core",
@@ -6211,12 +6222,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tiktoken-rs",
+ "time",
  "tokio",
  "tokio-util",
  "tracing",
  "veilr-contract",
  "veilr-llm",
  "veilr-store",
+ "veilr-stt-cloud",
  "zip",
 ]
 
@@ -6305,6 +6318,7 @@ name = "veilr-store"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "insta",
  "keyring",
  "rusqlite",
  "serde",

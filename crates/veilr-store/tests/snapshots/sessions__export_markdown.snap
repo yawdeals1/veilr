@@ -1,0 +1,47 @@
+---
+source: crates/veilr-store/tests/sessions.rs
+expression: md
+---
+# Q3 budget review
+
+- **Date:** 27 Nov 2026 10:00
+- **Duration:** 31 min
+- **Status:** Ended
+- **Transcription:** Deepgram
+
+## Notes
+
+### Summary
+The Q3 budget closes today if marketing confirms.
+
+### Key points
+- Marketing must confirm by **noon**.
+
+### Decisions
+None recorded.
+
+### Action items
+- You: send the summary to Priya
+
+### Follow-ups
+None recorded.
+
+## AI exchanges
+
+### 27 Nov 2026 10:05 · What should I say? · Fast · fast-model
+
+Say: **we can ship Friday**.
+
+### 27 Nov 2026 10:06 · Ask · Smart · smart-model (cancelled)
+
+**You asked:** What's the deadline?
+
+(No answer.)
+
+## Transcript
+
+**[00:02] Them:** Can we close the Q3 budget today?
+
+**[00:06] You:** Yes, if marketing confirms by noon.
+
+**[01:05] Them:** Great. Can you send the summary to Priya?

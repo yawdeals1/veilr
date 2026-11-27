@@ -1,0 +1,36 @@
+---
+source: crates/veilr-store/tests/sessions.rs
+expression: txt
+---
+Q3 budget review
+================
+
+Date: 27 Nov 2026 10:00
+Duration: 31 min
+Status: Ended
+Transcription: Deepgram
+
+Notes
+-----
+
+SUMMARY
+The Q3 budget closes today if marketing confirms.
+
+KEY POINTS
+- Marketing must confirm by noon.
+
+DECISIONS
+None recorded.
+
+ACTION ITEMS
+- You: send the summary to Priya
+
+FOLLOW-UPS
+None recorded.
+
+Transcript
+----------
+
+[00:02] Them: Can we close the Q3 budget today?
+[00:06] You: Yes, if marketing confirms by noon.
+[01:05] Them: Great. Can you send the summary to Priya?
