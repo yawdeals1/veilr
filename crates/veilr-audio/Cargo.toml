@@ -10,6 +10,21 @@ publish = false
 
 [dependencies]
 veilr-contract.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# Lock-free SPSC ring between the capture thread and the worker (AUD-004).
+ringbuf = "0.6"
+# Downmixed audio is resampled to 16 kHz in the worker (AUD-003).
+rubato = "4"
+audioadapter-buffers = "4"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# WASAPI shared-mode capture for the mic and loopback on the render endpoint (AUD-001, AUD-002).
+wasapi = "0.27"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+veilr-contract = { workspace = true, features = ["mock"] }
+

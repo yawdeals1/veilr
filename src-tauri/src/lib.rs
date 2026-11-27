@@ -6,6 +6,7 @@
 
 pub mod ai;
 pub mod app_state;
+pub mod audio;
 pub mod commands;
 pub mod events;
 pub mod hotkeys;
@@ -45,6 +46,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::overlay_get,
             commands::overlay_set,
+            commands::devices_list,
             commands::window_open,
         ])
         .setup(|app| {
@@ -64,6 +66,7 @@ pub fn run() {
 
             wm::overlay::create(&handle, &ctl)?;
             tray::create(&handle)?;
+            audio::init(&handle);
 
             let failed = hotkeys::register(&handle, &settings.hotkeys);
             if !failed.is_empty() {
