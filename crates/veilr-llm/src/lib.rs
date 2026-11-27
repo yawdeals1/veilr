@@ -32,6 +32,7 @@ pub mod provider;
 pub mod service;
 pub mod sse;
 pub mod types;
+pub mod vision;
 
 pub use anthropic::AnthropicProvider;
 pub use error::LlmError;

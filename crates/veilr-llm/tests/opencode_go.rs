@@ -88,6 +88,15 @@ fn json_fixture(name: &str) -> serde_json::Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
+/// One-chunk OpenAI-style SSE answer.
+fn sse_answer(text: &str) -> ResponseTemplate {
+    let chunk = serde_json::json!({
+        "id": "gen-1", "object": "chat.completion.chunk", "created": 1, "model": "m",
+        "choices": [{"index": 0, "delta": {"content": text}, "finish_reason": "stop"}]
+    });
+    sse(&format!("data: {chunk}\n\ndata: [DONE]\n\n"))
+}
+
 async fn mount_go(server: &MockServer) {
     Mock::given(method("POST"))
         .and(path("/openai/v1/chat/completions"))
@@ -458,4 +467,99 @@ async fn no_fallback_when_disabled_or_other_tier_is_go() {
     s.tiers.smart = tier("opencode_go", "other-go-model");
     settings.set(s).await.unwrap();
     assert!(svc.fallback_for(Tier::Fast).await.is_none());
+}
+
+// ---------------------------------------------------------------------------------------
+// B3-05: vision flag and vision check (OCG-009)
+// ---------------------------------------------------------------------------------------
+
+async fn vision_server(answer: ResponseTemplate) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/openai/v1/chat/completions"))
+        .and(body_partial_json(serde_json::json!({
+            "model": "go-test-vision",
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": veilr_llm::vision::PROMPT},
+                {"type": "image_url"}
+            ]}]
+        })))
+        .respond_with(answer)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json_fixture("opencode_go_models.json")),
+        )
+        .mount(&server)
+        .await;
+    server
+}
+
+#[tokio::test]
+async fn vision_check_sets_the_flag_when_the_model_answers_correctly() {
+    let server = vision_server(sse_answer("Red.")).await;
+    let (svc, settings, _) = service(
+        vec![go_cfg(&server)],
+        Tiers {
+            fast: tier("opencode_go", "go-test-model"),
+            smart: tier("opencode_go", "go-test-vision"),
+        },
+    )
+    .await;
+    // Default: no vision.
+    assert!(svc
+        .models("opencode_go", false)
+        .await
+        .unwrap()
+        .iter()
+        .all(|m| !m.vision));
+
+    assert!(svc
+        .vision_check("opencode_go", "go-test-vision")
+        .await
+        .unwrap());
+    let s = settings.get().await;
+    assert_eq!(s.opencode_go.vision_models, ["go-test-vision"]);
+    assert!(s.tiers.smart.vision, "the tier using the model is updated");
+    assert!(!s.tiers.fast.vision);
+    // The (cached) model list now shows the flag.
+    let models = svc.models("opencode_go", false).await.unwrap();
+    let flagged: Vec<_> = models
+        .iter()
+        .filter(|m| m.vision)
+        .map(|m| m.id.as_str())
+        .collect();
+    assert_eq!(flagged, ["go-test-vision"]);
+}
+
+#[tokio::test]
+async fn vision_check_clears_the_flag_on_a_wrong_answer_or_rejection() {
+    for answer in [
+        sse_answer("I can't see any image."),
+        ResponseTemplate::new(400).set_body_json(serde_json::json!({
+            "error": {"message": "This model does not support image input"}
+        })),
+    ] {
+        let server = vision_server(answer).await;
+        let (svc, settings, _) = service(vec![go_cfg(&server)], Tiers::default()).await;
+        svc.set_go_vision("go-test-vision", true).await.unwrap();
+        assert!(!svc
+            .vision_check("opencode_go", "go-test-vision")
+            .await
+            .unwrap());
+        assert!(settings.get().await.opencode_go.vision_models.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn user_can_mark_a_model_by_hand() {
+    let (svc, settings, _) = service(vec![], Tiers::default()).await;
+    svc.set_go_vision("m1", true).await.unwrap();
+    svc.set_go_vision("m1", true).await.unwrap();
+    assert_eq!(settings.get().await.opencode_go.vision_models, ["m1"]);
+    svc.set_go_vision("m1", false).await.unwrap();
+    assert!(settings.get().await.opencode_go.vision_models.is_empty());
 }

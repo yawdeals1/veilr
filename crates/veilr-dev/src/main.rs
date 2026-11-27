@@ -22,6 +22,7 @@
 //! veilr-dev provider models openai --refresh
 //! veilr-dev provider add opencode_go --kind opencode-go
 //! veilr-dev provider go-usage
+//! veilr-dev provider vision-check opencode_go <model>
 //! veilr-dev chat --provider openai --model gpt-5-mini "Say hello"
 //! veilr-dev chat --provider gemini --model gemini-2.5-flash --image shot.png "What is this?"
 //! ```
@@ -158,6 +159,13 @@ enum ProviderCmd {
     },
     /// OpenCode Go allowance for the 5-hour, weekly and monthly windows (OCG-006).
     GoUsage,
+    /// Send a tiny test image and record whether the model can see it (OCG-009).
+    VisionCheck {
+        /// Provider id.
+        id: String,
+        /// Model id.
+        model: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -392,6 +400,17 @@ async fn provider_run(svc: &LlmProviderService, cmd: &ProviderCmd) -> anyhow::Re
             if veilr_llm::opencode_go::usage_warning(&u) {
                 println!("WARNING: at least one window is at 90% or more.");
             }
+        }
+        ProviderCmd::VisionCheck { id, model } => {
+            let ok = svc.vision_check(id, model).await.map_err(user)?;
+            println!(
+                "{model}: {}",
+                if ok {
+                    "sees images (vision on)"
+                } else {
+                    "can't see images (vision off)"
+                }
+            );
         }
         ProviderCmd::Models { id, refresh } => {
             let models = svc.models(id, *refresh).await.map_err(user)?;
