@@ -31,7 +31,7 @@ Coordinator board for **Track A** only. Track A and Track B run in parallel and 
 
 - [x] **A1** Overlay spike and app shell (10 issues)
 - [x] **A2** Audio capture (8 issues)
-- [ ] **A3** VAD, local STT and audio pipeline (6 issues)
+- [x] **A3** VAD, local STT and audio pipeline (6 issues)
 - [ ] **A4** Overlay UI, screen capture and commands (12 issues)
 - [ ] **A5** Packaging, release and verification (8 issues)
 
@@ -138,22 +138,22 @@ Total: 5 milestones, 44 issues.
 | [#23](https://github.com/yawdeals1/veilr/issues/23) | **A3-05** Audio-to-transcript pipeline and STT engine registry | M | STT-007, STT-008, TRN-003 |
 | [#24](https://github.com/yawdeals1/veilr/issues/24) | **A3-06** Whisper fixture tests | S | SRS §10.1 STT |
 
-- [ ] **A3-01 Spike: Silero vs WebRTC VAD**
+- [x] **A3-01 Spike: Silero vs WebRTC VAD**
   - What: Compare accuracy on a fixture, CPU use, binary size and license. Default pick is Silero if license is OK and CPU stays under 3%. Record in `docs/decisions/vad.md`.
   - Done when: Decision doc with measurements and the chosen crate.
-- [ ] **A3-02 Voice activity detection per channel**
+- [x] **A3-02 Voice activity detection per channel**
   - What: 300 ms pre-roll, 500 ms post-roll, finalise after 700 ms silence (configurable 300 to 2000 ms) or 15 s of speech. Emit `SttInput::UtteranceEnd`. Fall back to fixed 5 s windows with 0.5 s overlap when VAD is off.
   - Done when: Unit tests on fixtures for endpointing and fallback windows.
-- [ ] **A3-03 Local whisper engine (whisper-rs)**
+- [x] **A3-03 Local whisper engine (whisper-rs)**
   - What: In `veilr-stt-local`, implement `SttEngine` over `whisper-rs` on CPU with thread count default physical cores minus 1, inference in `spawn_blocking`, AVX2 static build.
   - Done when: Engine transcribes a fixture WAV; async runtime never blocks.
-- [ ] **A3-04 Whisper model manager and downloads**
+- [x] **A3-04 Whisper model manager and downloads**
   - What: Manifest with ids, URLs, sizes, SHA-256 and license links for tiny.en, base.en, small.en, base, small (+q5/q8). Download into the models folder with resume, `model://download` progress events, checksum verify before load, and delete.
   - Done when: Interrupted download resumes; corrupted file is rejected; delete works.
-- [ ] **A3-05 Audio-to-transcript pipeline and STT engine registry**
+- [x] **A3-05 Audio-to-transcript pipeline and STT engine registry**
   - What: In `src-tauri`, wire per channel: audio → VAD → `engine.start()`. Engines come from a registry keyed by `SttEngineId` (register whisper plus `MockSttEngine` for cloud ids). Send partials/finals to `transcript://segment` and the `TranscriptSink` mock; send engine errors to `stt://status`.
   - Done when: Live two-channel transcript appears in the overlay with You/Them labels.
-- [ ] **A3-06 Whisper fixture tests**
+- [x] **A3-06 Whisper fixture tests**
   - What: Feature-gated tests that run whisper on short WAV fixtures.
   - Done when: `cargo test -p veilr-stt-local --features model-tests` passes with a downloaded model.
 
@@ -176,19 +176,19 @@ Total: 5 milestones, 44 issues.
 | [#35](https://github.com/yawdeals1/veilr/issues/35) | **A4-11** Per-monitor persistence, opacity and font size | S | OVL-008, OVL-009, USA-003, F-OV-05, F-OV-06 |
 | [#36](https://github.com/yawdeals1/veilr/issues/36) | **A4-12** Light and dark theme for overlay | S | F-OV-08 (P2) |
 
-- [ ] **A4-01 Overlay layout and header states**
+- [x] **A4-01 Overlay layout and header states**
   - What: Header (listening per channel, session, tier, click-through, Go usage badge slot), response area, collapsible transcript, action bar, Ask input. Compact and expanded layouts.
   - Done when: Layout matches PRD §7.1; every required state is visible in the header.
-- [ ] **A4-02 Streaming Markdown renderer**
+- [x] **A4-02 Streaming Markdown renderer**
   - What: Buffer deltas in a ref, flush once per `requestAnimationFrame`, render with `react-markdown` + `rehype-sanitize` + shiki, auto-scroll only when already at the bottom.
   - Done when: Vitest renders a 2,000-token stream; no raw HTML executes; 60 fps in manual check.
-- [ ] **A4-03 Response chrome: mode, tier, model, copy, retry, cancel**
+- [x] **A4-03 Response chrome: mode, tier, model, copy, retry, cancel**
   - What: Show mode, tier and model name per response, copy button and hotkey, Retry on error, cancel with Esc / Ctrl+Shift+X.
   - Done when: Cancel stops the mock stream within 200 ms; copy puts text on the clipboard.
-- [ ] **A4-04 Transcript view**
+- [x] **A4-04 Transcript view**
   - What: You/Them labels, muted partials replaced by finals, echo-marked lines dimmed.
   - Done when: Partial → final replacement works without flicker.
-- [ ] **A4-05 Ask flow and follow-up input**
+- [x] **A4-05 Ask flow and follow-up input**
   - What: Ask input with screen/transcript toggles; follow-up input keeps the thread id.
   - Done when: Follow-up request carries the same `thread_id` (checked against the mock).
 - [ ] **A4-06 Screen capture crate (ScreenSource)**
