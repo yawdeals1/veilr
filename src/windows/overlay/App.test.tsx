@@ -31,6 +31,24 @@ describe("overlay", () => {
     expect(screen.getByRole("textbox", { name: "Ask anything" })).toHaveFocus();
   });
 
+  it("shows the setup prompt when an AI hotkey fires with no provider (HKY-004)", async () => {
+    render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+      emit("error://user", {
+        code: "not_configured",
+        message: "Add an AI provider to get started.",
+        action: { type: "open_settings", section: "providers" },
+      });
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Add an AI provider to get started.");
+    await act(async () => {
+      screen.getByRole("button", { name: "Open settings" }).click();
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("shows the click-through indicator from state://overlay", async () => {
     render(<App />);
     expect(await screen.findByText("fast")).toBeInTheDocument();

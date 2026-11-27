@@ -17,8 +17,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 veilr-contract = { workspace = true, features = ["mock"] }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

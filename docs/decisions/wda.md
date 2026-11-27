@@ -59,7 +59,7 @@ On Windows 11 with the dev build (`pnpm tauri dev`):
 
 `VEILR_FORCE_CAPTURE_FALLBACK` is read only in debug builds.
 
-OBS (Display Capture and Window Capture) and Snipping Tool are manual checks; their
+Snipping Tool is a manual check; its
 results go in `docs/testing/capture-matrix.md` (A1-10).
 
 ## Related findings for OVL-001 / OVL-005
