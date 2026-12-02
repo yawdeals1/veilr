@@ -97,7 +97,63 @@ pub fn build(app: &AppHandle, window: AppWindow) -> tauri::Result<WebviewWindow>
         builder.center().resizable(true)
     };
 
+    #[cfg(target_os = "windows")]
+    let builder = match driver_browser_args() {
+        Some(args) => builder.additional_browser_args(&args),
+        None => builder,
+    };
+
     builder.build()
+}
+
+/// Env var msedgedriver sets with the WebView2 flags it needs (remote debugging).
+pub const WEBVIEW2_ARGS_ENV: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+
+/// wry's default WebView2 flags, which an explicit argument list replaces.
+pub const WRY_DEFAULT_BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+
+/// Browser flags for E2E runs (A5-04). Some WebView2 runtimes let the flags wry passes in
+/// code win over [`WEBVIEW2_ARGS_ENV`], which drops msedgedriver's remote-debugging switch
+/// and the session never starts. So in debug builds, when the driver sets the variable,
+/// pass its flags ourselves on top of wry's defaults. Release builds never do this.
+/// Every window gets the same flags, since they share one WebView2 environment.
+fn driver_browser_args() -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let extra = std::env::var(WEBVIEW2_ARGS_ENV).ok()?;
+    if extra.trim().is_empty() {
+        return None;
+    }
+    Some(merge_browser_args(WRY_DEFAULT_BROWSER_ARGS, &extra))
+}
+
+/// Joins two Chromium flag lists. `--disable-features` lists are merged into one switch
+/// (Chromium keeps only the last copy of a repeated switch); other flags are kept once,
+/// in order.
+pub fn merge_browser_args(base: &str, extra: &str) -> String {
+    const DISABLE: &str = "--disable-features=";
+    let mut features: Vec<&str> = Vec::new();
+    let mut others: Vec<&str> = Vec::new();
+    for arg in base.split_whitespace().chain(extra.split_whitespace()) {
+        if let Some(list) = arg.strip_prefix(DISABLE) {
+            for f in list.split(',').filter(|f| !f.is_empty()) {
+                if !features.contains(&f) {
+                    features.push(f);
+                }
+            }
+        } else if !others.contains(&arg) {
+            others.push(arg);
+        }
+    }
+    let mut out = Vec::with_capacity(others.len() + 1);
+    let disable = format!("{DISABLE}{}", features.join(","));
+    if !features.is_empty() {
+        out.push(disable.as_str());
+    }
+    out.extend(others);
+    out.join(" ")
 }
 
 #[cfg(test)]
@@ -109,6 +165,27 @@ mod tests {
         let s = spec(AppWindow::Overlay);
         assert_eq!(s.size, (420.0, 560.0));
         assert_eq!(s.min_size, (320.0, 200.0));
+    }
+
+    #[test]
+    fn driver_args_merge_disable_features_and_keep_debugging_switch() {
+        let merged = merge_browser_args(
+            WRY_DEFAULT_BROWSER_ARGS,
+            "--disable-features=IgnoreDuplicateNavs,msWebOOUI --remote-debugging-port=0 --disable-sync",
+        );
+        assert_eq!(
+            merged,
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IgnoreDuplicateNavs \
+             --autoplay-policy=no-user-gesture-required --remote-debugging-port=0 --disable-sync"
+        );
+    }
+
+    #[test]
+    fn driver_args_without_extra_are_the_defaults() {
+        assert_eq!(
+            merge_browser_args(WRY_DEFAULT_BROWSER_ARGS, "  "),
+            WRY_DEFAULT_BROWSER_ARGS
+        );
     }
 
     #[test]
