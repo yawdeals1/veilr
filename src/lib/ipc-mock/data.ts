@@ -382,3 +382,14 @@ export const dataHandlers: Handlers = {
     return null;
   },
 };
+
+// Browser dev only: mic and system levels at 10 Hz (AUD-006), so the Settings level meters can
+// be tried without audio. Never runs under Vitest; tests emit `audio://levels` themselves.
+if (import.meta.env.DEV && import.meta.env.MODE !== "test" && typeof window !== "undefined") {
+  let t = 0;
+  setInterval(() => {
+    t += 1;
+    const wave = (f: number) => Math.max(0, Math.min(1, 0.35 + 0.3 * Math.sin(t / f) + 0.15 * Math.random()));
+    emit("audio://levels", { micRms: wave(3), systemRms: wave(5) });
+  }, 100);
+}
