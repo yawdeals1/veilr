@@ -15,6 +15,10 @@
 //!   and [`SqlitePersonalService`], the real `PersonalService` (PCX-001..008).
 //! - [`relevance`]: keywords for picking reference chunks by BM25 (PCX-005).
 //! - [`tokens`]: token counting for budgets, and chunking (PCX-004).
+//! - [`session`]: [`VeilrSessionService`], the real `SessionService`: lifecycle and
+//!   heartbeat, crash recovery, notes, library, export, retention and delete all data
+//!   (SES-001..009, F-MM-01..07).
+//! - [`summaries`]: rolling summaries of long sessions for Recap and Notes (CTX-004).
 //!
 //! This crate never depends on `tauri` or any Track A crate.
 
@@ -24,6 +28,8 @@ pub mod echo;
 pub mod personal;
 pub mod prompts;
 pub mod relevance;
+pub mod session;
+pub mod summaries;
 pub mod tokens;
 pub mod transcript;
 
@@ -40,6 +46,8 @@ pub use personal::{
     personal_context_on, PersonalError, PersonalSource, PersonalTexts, SqlitePersonalService,
 };
 pub use prompts::{system_prompt, PromptKind, PromptVars};
+pub use session::{DataPaths, SessionParts, SessionTiming, VeilrSessionService};
+pub use summaries::{RollingSummaries, RollingSummary};
 pub use transcript::{
     format_line, LiveTranscript, SegmentPersister, TranscriptConfig, TranscriptLine,
     TranscriptStore, TranscriptWindow, WindowRead,

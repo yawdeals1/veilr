@@ -12,6 +12,12 @@
 //! - [`personal`] reads and writes personal-context documents (text only) and their
 //!   search chunks.
 //! - [`exchanges`] stores each AI request with its usage and latencies (LLM-010).
+//! - [`sessions`] stores session rows, notes and rolling summaries, lists and searches
+//!   them, and handles retention and "delete all data" for the database (SES-001..009,
+//!   CTX-004). The session service itself (`VeilrSessionService`) lives in
+//!   `veilr-context`, because notes and summaries need the model.
+//! - [`export`] renders a session as Markdown or plain text (SES-007).
+//! - [`wipe`] removes logs and models for "delete all data" (SES-009).
 //!
 //! [`Store::open`] wires the database part together for an app data directory.
 
@@ -19,12 +25,15 @@ pub mod clock;
 pub mod db;
 pub mod error;
 pub mod exchanges;
+pub mod export;
 pub mod fts;
 pub mod migrations;
 pub mod personal;
 pub mod secrets;
 pub mod segments;
+pub mod sessions;
 pub mod settings;
+pub mod wipe;
 pub mod writer;
 
 use std::path::{Path, PathBuf};
