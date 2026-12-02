@@ -228,16 +228,16 @@ Total: 5 milestones, 44 issues.
 | [#43](https://github.com/yawdeals1/veilr/issues/43) | **A5-07** Code signing application and SmartScreen docs | S | BLD-005 |
 | [#44](https://github.com/yawdeals1/veilr/issues/44) | **A5-08** Complete the capture matrix | M | SRS §10.2 item 2 |
 
-- [ ] **A5-01 NSIS installer and size check**
+- [x] **A5-01 NSIS installer and size check**
   - What: Installer config, WebView2 bootstrapper, icons, app id `com.veilr.app`. CI fails if the installer is over 25 MB.
   - Done when: `pnpm tauri build` produces an installer under 25 MB.
 - [ ] **A5-02 Release workflow**
   - What: `release.yml`: on `v*` tag, build the installer, generate SHA-256 files and publish to GitHub Releases.
   - Done when: A test tag publishes a draft release with installer and checksums.
-- [ ] **A5-03 Logging and panic hook**
+- [x] **A5-03 Logging and panic hook**
   - What: Rotating logs in `%LOCALAPPDATA%\com.veilr.app\logs` (7 days, 10 MB) with the contract redaction layer. Global panic hook calls a `flush()` hook on services.
   - Done when: Logs rotate; a fake key in a log line is redacted; panic triggers flush.
-- [ ] **A5-04 E2E tests with tauri-driver**
+- [x] **A5-04 E2E tests with tauri-driver**
   - What: WebdriverIO + `tauri-driver`: hotkey → mock answer streams; Ask flow; click-through toggle.
   - Done when: E2E suite passes locally and in CI.
 - [ ] **A5-05 Performance harness**
