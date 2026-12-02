@@ -1,4 +1,4 @@
-# Decision: installer, releases, logging and E2E (A5-01 to A5-04)
+﻿# Decision: installer, releases, logging and E2E (A5-01 to A5-04)
 
 | | |
 |---|---|
@@ -9,7 +9,7 @@
 
 ## Installer (A5-01)
 
-- NSIS only (`bundle.targets = ["nsis"]`), app id `com.veilr.app`, per-user install (`installMode: currentUser`), so no UAC prompt. The MIT license is shown on the installer's license page.
+- NSIS only (`bundle.targets = ["nsis"]`), app id `com.veilr.app`, per-machine install (`installMode: perMachine`) into `C:\Program Files\Veilr`, with one UAC prompt at install and update. Changed from per-user on 2 December 2026 at the maintainer's request. Settings, models and logs stay per-user in `%APPDATA%`/`%LOCALAPPDATA%`. The MIT license is shown on the installer's license page.
 - WebView2: `embedBootstrapper` (silent). The installer carries the small bootstrapper (about 1.8 MB), which downloads the runtime only on machines that lack it. Windows 11 and up-to-date Windows 10 already have it. `offlineInstaller` would add about 127 MB and break BLD-006.
 - **Size gate (BLD-006):** the `installer` job in `release.yml` fails if any NSIS `.exe` is over 25,000,000 bytes (decimal MB, the stricter reading). `ci.yml` is frozen from Phase 0, so the gate runs in `release.yml`, which triggers on every PR that touches the app, not only on tags.
 
@@ -35,3 +35,10 @@
 - Flows: Say hotkey → mock answer streams and finishes; Ask typed in the panel → answer; click-through hotkey on and off, checked through `overlay_get` and the header badge.
 - CI: the `e2e` job in `release.yml`, beside the installer job.
 - `pnpm-workspace.yaml` turns off the install scripts of `edgedriver`, `geckodriver` and `esbuild`, which the WebdriverIO packages pull in. pnpm 11 fails `pnpm install` on scripts it hasn't been told about, and none of them are needed.
+
+## Releases and auto-update (2 December 2026)
+
+- The source repo is private, so installers are published to the public repo **`yawdeals1/veilr-releases`**. A `v*` tag creates a **draft** release there (needs the `RELEASES_TOKEN` secret: a token with Contents read/write on that repo). Publishing the draft makes it official.
+- Auto-update uses `tauri-plugin-updater`. Tag builds pass `--config src-tauri/tauri.release.conf.json` (`createUpdaterArtifacts`) and sign the installer with the minisign key in the `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets. The public key and the endpoint `https://github.com/yawdeals1/veilr-releases/releases/latest/download/latest.json` are in `tauri.conf.json`. `latest` skips drafts and pre-releases, so only official releases reach users.
+- The app checks a minute after launch and every six hours (`src-tauri/src/updater.rs`), waits until no session is active, then runs the installer in passive mode and restarts. Debug, mock, E2E and perf builds don't check; `VEILR_NO_UPDATE=1` turns it off.
+- **The private key must be backed up.** Losing it means installed copies can never update again (they'd need a manual reinstall with a new public key).
