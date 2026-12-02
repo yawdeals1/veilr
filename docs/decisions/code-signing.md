@@ -5,7 +5,7 @@
 | Task | A5-07 |
 | Requirements | BLD-005, PRD-5 |
 | Date | 2 December 2026 |
-| Status | Application drafted; **a maintainer has to submit it** (see below) |
+| Status | **Deferred** (2 December 2026): v1 ships unsigned. The application below is kept for when signing is picked up again. |
 
 ## Decision
 
