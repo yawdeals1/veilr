@@ -19,6 +19,7 @@ pub mod perf;
 pub mod settings_sync;
 pub mod stt;
 pub mod tray;
+pub mod updater;
 pub mod wm;
 
 use std::sync::Arc;
@@ -50,6 +51,7 @@ pub fn run() {
                 .with_handler(hotkeys::on_shortcut)
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(geometry.clone())
         .manage(StartupProblem::default())
         .manage(PlacementSaver::default())
@@ -125,6 +127,7 @@ pub fn run() {
             settings_sync::spawn(&handle);
             capture_test::maybe_run_on_start(&handle);
             open_onboarding_if_needed(&handle);
+            updater::spawn(&handle);
             Ok(())
         })
         .run(tauri::generate_context!());

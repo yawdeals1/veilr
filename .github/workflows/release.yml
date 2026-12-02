@@ -36,6 +36,8 @@ env:
   CARGO_TERM_COLOR: always
   # BLD-006: installer without whisper models, in bytes (25 MB).
   MAX_INSTALLER_BYTES: "25000000"
+  # Public repo that hosts installers and the auto-update feed (the source repo is private).
+  RELEASES_REPO: yawdeals1/veilr-releases
 
 jobs:
   installer:
@@ -72,8 +74,24 @@ jobs:
           }
 
       # windows-latest has CMake and LLVM for whisper.cpp (docs/decisions/whisper.md).
+      # Tag builds also sign the installer for the auto-updater (src-tauri/src/updater.rs).
+      # PR builds skip signing, so they don't need the key.
       - name: Build installer
-        run: pnpm tauri build
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ("${{ github.ref }}".StartsWith("refs/tags/v")) {
+            if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+              Write-Error "The TAURI_SIGNING_PRIVATE_KEY secret is missing, so the update can't be signed."
+              exit 1
+            }
+            pnpm tauri build --config src-tauri/tauri.release.conf.json
+          } else {
+            pnpm tauri build
+          }
+          exit $LASTEXITCODE
 
       - name: Size check and checksums
         shell: pwsh
@@ -92,6 +110,8 @@ jobs:
               exit 1
             }
             Copy-Item $f.FullName $out
+            # Updater signature (tag builds only).
+            if (Test-Path "$($f.FullName).sig") { Copy-Item "$($f.FullName).sig" $out }
             $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
             $line = "$hash  $($f.Name)"
             Set-Content -Path (Join-Path $out "$($f.Name).sha256") -Value $line -Encoding ascii -NoNewline
@@ -177,16 +197,47 @@ jobs:
           name: installer
           path: dist-release
 
-      - name: Create draft release
+      # latest.json is the auto-update manifest. Installed copies read it from the latest
+      # *published* release, so a draft or pre-release never updates anyone.
+      - name: Write update manifest
         env:
-          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
+          exe=$(ls dist-release/*-setup.exe | head -n1)
+          name=$(basename "$exe")
+          sig="$exe.sig"
+          if [ ! -f "$sig" ]; then echo "::error::$name.sig is missing; the updater can't verify this build."; exit 1; fi
+          jq -n \
+            --arg version "${TAG#v}" \
+            --arg notes "Veilr $TAG" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg sig "$(cat "$sig")" \
+            --arg url "https://github.com/$RELEASES_REPO/releases/download/$TAG/$name" \
+            '{version:$version, notes:$notes, pub_date:$date,
+              platforms:{"windows-x86_64":{signature:$sig, url:$url}}}' > dist-release/latest.json
+          cat dist-release/latest.json
+
+      # With the RELEASES_TOKEN secret (Contents read/write on RELEASES_REPO) the draft goes
+      # straight to the public repo. Without it, the draft lands in this repo and
+      # `scripts/publish-release.ps1 <tag>` copies it to the public repo and publishes it.
+      - name: Create draft release
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEFAULT_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -n "$RELEASES_TOKEN" ]; then
+            export GH_TOKEN="$RELEASES_TOKEN"; target="$RELEASES_REPO"
+          else
+            export GH_TOKEN="$DEFAULT_TOKEN"; target="$GITHUB_REPOSITORY"
+            echo "::notice::No RELEASES_TOKEN; draft created in $target. Run scripts/publish-release.ps1 $TAG to publish it to $RELEASES_REPO."
+          fi
           prerelease=""
           # A tag with a suffix (v0.1.0-rc.1, v0.0.0-test) is marked as a pre-release.
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$TAG" dist-release/* \
-            --repo "$GITHUB_REPOSITORY" \
+            --repo "$target" \
             --draft $prerelease \
             --title "Veilr $TAG" \
-            --generate-notes
+            --notes "Download \`$(cd dist-release && ls *-setup.exe | head -n1)\` and run it. Veilr installs to Program Files and updates itself when a new official release is published. Checksums are in \`SHA256SUMS.txt\`."
