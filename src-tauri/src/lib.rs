@@ -8,12 +8,14 @@
 pub mod ai;
 pub mod app_state;
 pub mod audio;
+pub mod autostart;
 pub mod capture_test;
 pub mod commands;
 pub mod events;
 pub mod hotkeys;
 pub mod logging;
 pub mod panic;
+pub mod perf;
 pub mod settings_sync;
 pub mod stt;
 pub mod tray;
@@ -28,6 +30,7 @@ use crate::wm::overlay::{OverlayController, OverlayGeometry, PlacementSaver};
 
 /// Builds and runs the Tauri application. Blocks until the app exits.
 pub fn run() {
+    perf::launched();
     init_logging();
 
     // Where the panel is; the screen capturer picks its monitor from this (SCR-001).
@@ -66,6 +69,7 @@ pub fn run() {
             commands::session_export,
             commands::session_pending_recovery,
             commands::session_resolve_recovery,
+            commands::session_regenerate_notes,
             commands::listening_get,
             commands::listening_set,
             commands::ai_run,
@@ -106,7 +110,14 @@ pub fn run() {
             app.manage(ctl.clone());
 
             wm::overlay::create(&handle, &ctl, &settings.overlay)?;
-            tray::create(&handle)?;
+            tray::create(&handle, settings.launch_at_startup)?;
+            // F-PR-06: settings are the source of truth; fix the startup entry to match.
+            let (h, on) = (handle.clone(), settings.launch_at_startup);
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Err(e) = autostart::apply(on) {
+                    ai::report(&h, e);
+                }
+            });
             audio::init(&handle);
 
             hotkeys::register_initial(&handle, &settings.hotkeys);

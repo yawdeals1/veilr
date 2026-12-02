@@ -11,11 +11,12 @@ use veilr_contract::mock::{
 use veilr_contract::{
     AiRunRequest, Assistant, CaptureOpts, Mode, PersonalService, ProviderService, RequestId,
     ResponseSink, ScreenSource, SecretsService, SessionService, Settings, SettingsService,
-    TranscriptSink, UserError,
+    SttEngineId, TranscriptSink, UserError,
 };
 use veilr_screen::{OverlayLocator, ScreenCapturer};
 
 use crate::ai::code_capture_opts;
+use crate::perf;
 
 /// Every service the shell talks to, behind contract traits.
 #[derive(Clone)]
@@ -49,7 +50,7 @@ impl AppState {
         let screen: Arc<dyn ScreenSource> = Arc::new(capturer.clone());
         Self {
             assistant: Arc::new(ScreenshottingAssistant {
-                inner: MockAssistant::default(),
+                inner: mock_assistant(),
                 screen: screen.clone(),
             }),
             sessions: Arc::new(MockSessionService::new()),
@@ -68,19 +69,34 @@ impl AppState {
 pub const E2E_ENV: &str = "VEILR_E2E";
 
 /// Settings the mock service starts with. Defaults, except in a debug build started with
-/// `VEILR_E2E=1`: then both tiers point at a mock provider, so AI hotkeys stream the mock
-/// answer instead of showing the setup prompt (HKY-004). Release builds ignore the
-/// variable. Goes away at the join with the mocks.
+/// `VEILR_E2E=1`, or a `perf` build started with `VEILR_PERF=1` (A5-05): then both tiers
+/// point at a mock provider, so AI hotkeys stream the mock answer instead of showing the
+/// setup prompt (HKY-004). Perf mode also picks a cloud STT engine (the pre-join mock),
+/// so no whisper model loads (PER-006, PER-007). Shipped builds ignore both variables.
+/// Goes away at the join with the mocks.
 pub fn initial_mock_settings() -> Settings {
     let mut settings = Settings::default();
-    if cfg!(debug_assertions) && std::env::var(E2E_ENV).is_ok_and(|v| v == "1") {
+    let e2e = cfg!(debug_assertions) && std::env::var(E2E_ENV).is_ok_and(|v| v == "1");
+    if e2e || perf::enabled() {
         for tier in [&mut settings.tiers.fast, &mut settings.tiers.smart] {
             tier.provider = Some("mock".into());
             tier.model = "mock-model".into();
         }
         settings.onboarding_complete = true;
     }
+    if perf::enabled() && !perf::local_stt() {
+        settings.stt.engine = SttEngineId::Deepgram;
+    }
     settings
+}
+
+/// The contract mock, or in perf mode the long-answer assistant (PER-009).
+fn mock_assistant() -> Arc<dyn Assistant> {
+    if perf::enabled() {
+        Arc::new(perf::LongAnswerAssistant::default())
+    } else {
+        Arc::new(MockAssistant::default())
+    }
 }
 
 /// Whether a request carries screenshots: `include_screen` if set, otherwise Assist and
@@ -95,7 +111,7 @@ pub fn wants_screen(req: &AiRunRequest) -> bool {
 /// hotkey → capture → assistant runs end to end with mocks, then drops them (SCR-004).
 /// Removed at J-01, when the real Assistant gets [`AppState::screen`].
 struct ScreenshottingAssistant {
-    inner: MockAssistant,
+    inner: Arc<dyn Assistant>,
     screen: Arc<dyn ScreenSource>,
 }
 
@@ -107,12 +123,14 @@ impl Assistant for ScreenshottingAssistant {
         sink: Arc<dyn ResponseSink>,
     ) -> Result<RequestId, UserError> {
         if wants_screen(&req) {
+            let t0 = std::time::Instant::now();
             let shots = if req.mode == Mode::Code {
                 self.screen.capture_batch(code_capture_opts()).await?
             } else {
                 vec![self.screen.capture(CaptureOpts::default()).await?]
             };
             let bytes: usize = shots.iter().map(|s| s.bytes.len()).sum();
+            perf::screenshot(t0.elapsed(), shots.len(), bytes);
             tracing::info!(
                 mode = ?req.mode,
                 count = shots.len(),

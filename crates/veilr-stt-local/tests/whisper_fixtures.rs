@@ -31,6 +31,11 @@ use veilr_stt_local::{ModelManager, WhisperEngine, WhisperOptions};
 
 const SR: usize = 16_000;
 
+/// One test at a time: each whisper run uses every physical core but one, so parallel
+/// tests overload the CPU and miss their timeouts, and a first run would download the same
+/// model several times at once.
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn model_dir() -> PathBuf {
     std::env::var_os("VEILR_WHISPER_MODEL_DIR")
         .map(PathBuf::from)
@@ -113,6 +118,7 @@ async fn next_final(rx: &mut tokio::sync::mpsc::Receiver<SttEvent>) -> Option<(S
 
 #[tokio::test(flavor = "multi_thread")]
 async fn tiny_en_transcribes_jfk() {
+    let _serial = SERIAL.lock().await;
     let e = engine("tiny.en-q5", WhisperOptions::default()).await;
     let mut s = e.start(Channel::Them, cfg("tiny.en-q5")).await.unwrap();
     let audio = jfk();
@@ -137,6 +143,7 @@ async fn tiny_en_transcribes_jfk() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn silence_produces_no_text() {
+    let _serial = SERIAL.lock().await;
     let e = engine("tiny.en-q5", WhisperOptions::default()).await;
     let mut s = e.start(Channel::You, cfg("tiny.en-q5")).await.unwrap();
     send(&s.audio_tx, &vec![0.0; SR * 3], 0).await;
@@ -150,6 +157,7 @@ async fn silence_produces_no_text() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn partials_arrive_before_the_final() {
+    let _serial = SERIAL.lock().await;
     let e = engine(
         "tiny.en-q5",
         WhisperOptions {
@@ -191,6 +199,7 @@ async fn partials_arrive_before_the_final() {
 /// The full local path: Silero VAD cuts the audio, whisper transcribes each utterance.
 #[tokio::test(flavor = "multi_thread")]
 async fn vad_then_whisper_end_to_end() {
+    let _serial = SERIAL.lock().await;
     let e = engine("tiny.en-q5", WhisperOptions::default()).await;
     let mut s = e.start(Channel::Them, cfg("tiny.en-q5")).await.unwrap();
 
@@ -244,6 +253,7 @@ async fn vad_then_whisper_end_to_end() {
 /// utterances up to 10 s.
 #[tokio::test(flavor = "multi_thread")]
 async fn per_005_base_en_q5_latency() {
+    let _serial = SERIAL.lock().await;
     let e = engine(
         "base.en-q5",
         WhisperOptions {
