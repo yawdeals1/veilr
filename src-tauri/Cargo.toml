@@ -33,6 +33,11 @@ veilr-contract = { workspace = true, features = ["mock"] }
 veilr-audio = { path = "../crates/veilr-audio" }
 veilr-stt-local = { path = "../crates/veilr-stt-local", default-features = false }
 veilr-screen = { path = "../crates/veilr-screen" }
+# Track B services (J-01).
+veilr-store = { path = "../crates/veilr-store" }
+veilr-llm = { path = "../crates/veilr-llm" }
+veilr-context = { path = "../crates/veilr-context" }
+veilr-stt-cloud = { path = "../crates/veilr-stt-cloud" }
 async-trait.workspace = true
 # Capture-test thumbnail as base64 (OVL-010). MIT OR Apache-2.0.
 base64 = "0.22"

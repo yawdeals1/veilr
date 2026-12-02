@@ -6264,8 +6264,12 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "veilr-audio",
+ "veilr-context",
  "veilr-contract",
+ "veilr-llm",
  "veilr-screen",
+ "veilr-store",
+ "veilr-stt-cloud",
  "veilr-stt-local",
  "windows",
 ]

@@ -36,6 +36,8 @@ function SaveLine({ status }: { status: SaveStatus }) {
  */
 export function App() {
   const [pending, setPending] = useState<SessionSummary[] | null>(null);
+  /** At least one interrupted session was resolved in this window. */
+  const [recovered, setRecovered] = useState(false);
 
   useEffect(() => {
     // If the check fails, go straight to the wizard: recovery is offered again next launch.
@@ -46,11 +48,34 @@ export function App() {
   if (pending.length > 0) {
     return (
       <main className="mx-auto flex max-w-xl flex-col gap-4 p-8">
-        <RecoveryPrompt session={pending[0]!} onResolved={() => setPending(pending.slice(1))} />
+        <RecoveryPrompt
+          session={pending[0]!}
+          onResolved={() => {
+            setRecovered(true);
+            setPending(pending.slice(1));
+          }}
+        />
       </main>
     );
   }
-  return <Wizard />;
+  return recovered ? <AfterRecovery /> : <Wizard />;
+}
+
+/**
+ * After the recovery prompt (J-02: Veilr opens this window at launch when a session was
+ * interrupted): someone who already finished setup is done; anyone else continues with
+ * the wizard.
+ */
+function AfterRecovery() {
+  const { api } = useSettingsStore();
+  if (!api) return <p className="p-8 text-sm text-fg-muted">Loading…</p>;
+  if (!api.settings.onboardingComplete) return <Wizard />;
+  return (
+    <main className="mx-auto flex max-w-xl flex-col gap-2 p-8">
+      <h1 className="text-lg font-semibold">All set</h1>
+      <p className="text-sm text-fg-muted">Your session is taken care of. You can close this window.</p>
+    </main>
+  );
 }
 
 /** First-run setup wizard. Revisit any step from Settings › About › Run setup again. */
