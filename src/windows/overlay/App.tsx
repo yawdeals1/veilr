@@ -8,6 +8,7 @@ import type { SessionSummary } from "@/lib/bindings/SessionSummary";
 import { ActionBar, AskForm, FollowUpForm } from "./ActionBar";
 import { CaptureWarning } from "./CaptureWarning";
 import { Header } from "./Header";
+import { NotesReady } from "./NotesReady";
 import { copyText, isListening } from "./labels";
 import { ResponseView } from "./ResponseView";
 import { SetupPrompt } from "./SetupPrompt";
@@ -35,6 +36,8 @@ export function App() {
   const [goUsage, setGoUsage] = useState<GoUsageEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [setupPrompt, setSetupPrompt] = useState<string | null>(null);
+  /** Notes of an ended session were written (J-02). */
+  const [notesReady, setNotesReady] = useState(false);
   /** Ask input shown in compact layout after the Ask hotkey. */
   const [asking, setAsking] = useState(false);
   const [focusAsk, setFocusAsk] = useState(0);
@@ -57,6 +60,7 @@ export function App() {
       events.onListeningState(setListening),
       events.onSessionState(setSession),
       events.onGoUsage(setGoUsage),
+      events.onNotesReady(() => setNotesReady(true)),
       events.onHotkeyAction(({ action }) => {
         // The Core focuses the window for Ask (OVL-005); the UI focuses the input.
         if (action === "ask") {
@@ -152,6 +156,15 @@ export function App() {
               void ipc.windowOpen("settings").catch(fail);
             }}
             onDismiss={() => setSetupPrompt(null)}
+          />
+        )}
+        {notesReady && (
+          <NotesReady
+            onOpen={() => {
+              setNotesReady(false);
+              void ipc.windowOpen("library").catch(fail);
+            }}
+            onDismiss={() => setNotesReady(false)}
           />
         )}
         {error && (

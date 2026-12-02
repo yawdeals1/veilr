@@ -1,9 +1,9 @@
 //! Veilr app shell.
 //!
 //! **Owner: Track A (Native & Shell).** Window manager, capture exclusion, hotkeys, tray,
-//! audio and transcription pipeline, screen capture and Tauri commands live here. Until
-//! the join (plan.md §7) every Track B service in [`app_state::AppState`] is a mock from
-//! `veilr-contract`.
+//! audio and transcription pipeline, screen capture and Tauri commands live here. Track B's
+//! services are built in [`app_state::AppState::real`] (J-01); the contract mocks remain for
+//! development, E2E and perf runs.
 
 pub mod ai;
 pub mod app_state;
@@ -50,8 +50,8 @@ pub fn run() {
                 .with_handler(hotkeys::on_shortcut)
                 .build(),
         )
-        .manage(app_state::AppState::mock(geometry.clone()))
-        .manage(geometry)
+        .manage(geometry.clone())
+        .manage(StartupProblem::default())
         .manage(PlacementSaver::default())
         .manage(hotkeys::HotkeyMap::default())
         .manage(hotkeys::ActiveHotkeys::default())
@@ -98,8 +98,9 @@ pub fn run() {
             commands::window_open,
             commands::data_wipe,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
+            app.manage(build_state(&handle, geometry.clone()));
             let settings =
                 tauri::async_runtime::block_on(app.state::<app_state::AppState>().settings.get());
 
@@ -123,6 +124,7 @@ pub fn run() {
             hotkeys::register_initial(&handle, &settings.hotkeys);
             settings_sync::spawn(&handle);
             capture_test::maybe_run_on_start(&handle);
+            open_onboarding_if_needed(&handle);
             Ok(())
         })
         .run(tauri::generate_context!());
@@ -131,6 +133,70 @@ pub fn run() {
         tracing::error!(error = %e, "Veilr failed to start");
         std::process::exit(1);
     }
+}
+
+/// A problem found while starting that the panel shows once it is up (it can't listen
+/// for events before it has loaded). Taken by `ai_attach`.
+#[derive(Default)]
+pub struct StartupProblem(pub std::sync::Mutex<Option<veilr_contract::UserError>>);
+
+/// The real services (J-01), or the mocks when [`app_state::use_mocks`] says so. If the
+/// real ones can't start (the database can't be opened, say), Veilr runs on the mocks so
+/// the panel can still say what went wrong.
+fn build_state(app: &tauri::AppHandle, geometry: Arc<OverlayGeometry>) -> app_state::AppState {
+    if app_state::use_mocks() {
+        tracing::info!("starting with mock services");
+        return app_state::AppState::mock(geometry);
+    }
+    let path = app.path();
+    let data = match path.app_data_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            tracing::warn!(error = %e, "no app data directory; using the current folder");
+            std::path::PathBuf::from(".")
+        }
+    };
+    let dirs = app_state::Dirs {
+        export: path.document_dir().unwrap_or_else(|_| data.clone()),
+        logs: logging::log_dir(),
+        models: stt::models_dir(app),
+        data,
+    };
+    let events = Arc::new(TauriEventSink::new(app.clone()));
+    match tauri::async_runtime::block_on(app_state::AppState::real(geometry.clone(), events, dirs))
+    {
+        Ok(state) => state,
+        Err(e) => {
+            tracing::error!(error = %e.message, "real services failed to start; running on mocks");
+            if let Ok(mut p) = app.state::<StartupProblem>().0.lock() {
+                *p = Some(e);
+            }
+            app_state::AppState::mock(geometry)
+        }
+    }
+}
+
+/// Opens the onboarding window at launch when a session was interrupted (its recovery
+/// prompt, SES-003) or setup was never finished (ONB-001). J-02.
+fn open_onboarding_if_needed(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(state) = app
+            .try_state::<app_state::AppState>()
+            .map(|s| s.inner().clone())
+        else {
+            return;
+        };
+        let recover = !state.sessions.pending_recovery().await.is_empty();
+        let first_run = !state.settings.get().await.onboarding_complete;
+        if !(recover || first_run) {
+            return;
+        }
+        tracing::info!(recover, first_run, "opening the onboarding window");
+        if let Err(e) = wm::open(app.clone(), veilr_contract::AppWindow::Onboarding).await {
+            ai::report(&app, e);
+        }
+    });
 }
 
 /// Redacted console and rotating file logs (SET-003, SRS §6.1), then the global panic

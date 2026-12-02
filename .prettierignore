@@ -9,3 +9,5 @@ src-tauri/target
 *.md
 # Local design-hook cache (not project code)
 .impeccable
+# cargo-about template: plain-text output, not HTML
+about.hbs
