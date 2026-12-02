@@ -8,6 +8,7 @@
 pub mod ai;
 pub mod app_state;
 pub mod audio;
+pub mod autostart;
 pub mod capture_test;
 pub mod commands;
 pub mod events;
@@ -49,6 +50,7 @@ pub fn run() {
                 .with_handler(hotkeys::on_shortcut)
                 .build(),
         )
+        .plugin(autostart::plugin())
         .manage(app_state::AppState::mock(geometry.clone()))
         .manage(geometry)
         .manage(PlacementSaver::default())
@@ -109,7 +111,14 @@ pub fn run() {
             app.manage(ctl.clone());
 
             wm::overlay::create(&handle, &ctl, &settings.overlay)?;
-            tray::create(&handle)?;
+            tray::create(&handle, settings.launch_at_startup)?;
+            // F-PR-06: settings are the source of truth; fix the startup entry to match.
+            let (h, on) = (handle.clone(), settings.launch_at_startup);
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Err(e) = autostart::apply(&h, on) {
+                    ai::report(&h, e);
+                }
+            });
             audio::init(&handle);
 
             hotkeys::register_initial(&handle, &settings.hotkeys);
