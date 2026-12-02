@@ -50,7 +50,6 @@ pub fn run() {
                 .with_handler(hotkeys::on_shortcut)
                 .build(),
         )
-        .plugin(autostart::plugin())
         .manage(app_state::AppState::mock(geometry.clone()))
         .manage(geometry)
         .manage(PlacementSaver::default())
@@ -115,7 +114,7 @@ pub fn run() {
             // F-PR-06: settings are the source of truth; fix the startup entry to match.
             let (h, on) = (handle.clone(), settings.launch_at_startup);
             tauri::async_runtime::spawn_blocking(move || {
-                if let Err(e) = autostart::apply(&h, on) {
+                if let Err(e) = autostart::apply(on) {
                     ai::report(&h, e);
                 }
             });
