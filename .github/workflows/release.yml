@@ -1,0 +1,192 @@
+# Track A (A5-01, A5-02, A5-04). Installer build, size gate, E2E and releases.
+#
+# - Every PR that touches the app, and manual runs: build the NSIS installer, fail if it
+#   is over 25 MB (BLD-006), write SHA-256 files, run the E2E suite (SRS §10.1).
+# - A `v*` tag: the same, then a draft GitHub Release with the installer and checksums
+#   (BLD-004). A maintainer reviews the draft and publishes it.
+#
+# ci.yml (fmt, clippy, tests, deny, UI) is frozen from Phase 0, so these jobs live here.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "src-tauri/**"
+      - "crates/**"
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - ".cargo/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # BLD-006: installer without whisper models, in bytes (25 MB).
+  MAX_INSTALLER_BYTES: "25000000"
+
+jobs:
+  installer:
+    name: NSIS installer (size check, checksums)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Tag matches app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          # v0.1.0 and v0.1.0-rc.1 both build version 0.1.0.
+          $tag = "${{ github.ref_name }}".TrimStart("v").Split("-")[0]
+          if ($tag -ne $conf.version) {
+            Write-Error "Tag v$tag does not match the version in src-tauri/tauri.conf.json ($($conf.version)). Bump the version or fix the tag."
+            exit 1
+          }
+
+      # windows-latest has CMake and LLVM for whisper.cpp (docs/decisions/whisper.md).
+      - name: Build installer
+        run: pnpm tauri build
+
+      - name: Size check and checksums
+        shell: pwsh
+        run: |
+          $max = [int64]$env:MAX_INSTALLER_BYTES
+          $out = New-Item -ItemType Directory -Force dist-release
+          $installers = Get-ChildItem target/release/bundle/nsis -Filter *.exe
+          if (-not $installers) { Write-Error "No NSIS installer was built."; exit 1 }
+          $sums = @()
+          foreach ($f in $installers) {
+            $mb = [math]::Round($f.Length / 1MB, 2)
+            Write-Host "$($f.Name): $($f.Length) bytes ($mb MiB), limit $max bytes"
+            "| $($f.Name) | $($f.Length) bytes |" >> $env:GITHUB_STEP_SUMMARY
+            if ($f.Length -gt $max) {
+              Write-Error "$($f.Name) is $($f.Length) bytes, over the $max-byte limit (BLD-006)."
+              exit 1
+            }
+            Copy-Item $f.FullName $out
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $line = "$hash  $($f.Name)"
+            Set-Content -Path (Join-Path $out "$($f.Name).sha256") -Value $line -Encoding ascii -NoNewline
+            $sums += $line
+          }
+          Set-Content -Path (Join-Path $out "SHA256SUMS.txt") -Value ($sums -join "`n") -Encoding ascii
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist-release/*
+          if-no-files-found: error
+
+  e2e:
+    name: E2E (WebdriverIO + tauri-driver)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: e2e
+
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --locked
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: E2E suite
+        shell: pwsh
+        run: |
+          # Snapshot the app, driver and WebView2 processes while the suite runs, so a
+          # failed session shows which browser flags and user data folder were used.
+          New-Item -ItemType Directory -Force target/e2e | Out-Null
+          $procs = Join-Path $PWD target/e2e/processes.log
+          $job = Start-Job -ArgumentList $procs {
+            param($out)
+            while ($true) {
+              Get-CimInstance Win32_Process -Filter "Name='veilr.exe' or Name='msedgedriver.exe' or Name='msedgewebview2.exe' or Name='tauri-driver.exe'" |
+                ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)" } |
+                Add-Content $out
+              Start-Sleep -Seconds 2
+            }
+          }
+          pnpm e2e
+          $code = $LASTEXITCODE
+          Stop-Job $job
+          if ($code -ne 0 -and (Test-Path $procs)) {
+            Write-Host "::group::Processes seen during the run"
+            Get-Content $procs | Sort-Object -Unique
+            Write-Host "::endgroup::"
+          }
+          exit $code
+
+      - name: Upload E2E diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-diagnostics
+          path: target/e2e/*.log
+          if-no-files-found: ignore
+
+  publish:
+    name: Draft GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [installer, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: dist-release
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=""
+          # A tag with a suffix (v0.1.0-rc.1, v0.0.0-test) is marked as a pre-release.
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" dist-release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft $prerelease \
+            --title "Veilr $TAG" \
+            --generate-notes
