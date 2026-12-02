@@ -5,6 +5,9 @@
 import type { ModelInfo } from "../bindings/ModelInfo";
 import type { PersonalDoc } from "../bindings/PersonalDoc";
 import type { ProviderInfo } from "../bindings/ProviderInfo";
+import type { Exchange } from "../bindings/Exchange";
+import type { Segment } from "../bindings/Segment";
+import type { SessionNotes } from "../bindings/SessionNotes";
 import type { SessionSummary } from "../bindings/SessionSummary";
 import type { Settings } from "../bindings/Settings";
 import type { UserError } from "../bindings/UserError";
@@ -67,10 +70,38 @@ export const defaultSettings: Settings = {
 };
 
 let settings: Settings;
+
+/** Transcript, exchanges and notes of a mock session (the parts `session_get` adds). */
+interface MockDetail {
+  segments: Segment[];
+  exchanges: Exchange[];
+  notes: SessionNotes | null;
+}
+
+/** Ids of the seeded sessions, for tests. */
+export const MOCK_SESSION_IDS = {
+  sync: "0193a1b2-0000-7000-8000-000000000001",
+  interview: "0193a1b2-0000-7000-8000-000000000002",
+  interrupted: "0193a1b2-0000-7000-8000-000000000003",
+} as const;
+
+function seg(sessionId: string, n: number, channel: "you" | "them", tStartMs: number, text: string): Segment {
+  return {
+    id: `${sessionId}-seg-${n}`,
+    sessionId,
+    channel,
+    tStartMs,
+    tEndMs: tStartMs + 4000,
+    text,
+    engine: "whisper_local",
+    isEcho: false,
+  };
+}
+
 const seedSessions = (): SessionSummary[] => [
   {
-    id: "0193a1b2-0000-7000-8000-000000000001",
-    title: "Session 25 Nov 2026 14:00",
+    id: MOCK_SESSION_IDS.sync,
+    title: "Weekly sync",
     status: "ended",
     startedAt: "2026-11-25T14:00:00Z",
     endedAt: "2026-11-25T14:42:00Z",
@@ -79,8 +110,83 @@ const seedSessions = (): SessionSummary[] => [
     summaryLine: "Weekly sync: agreed to ship the beta on Friday.",
     personalContextOn: true,
   },
+  {
+    id: MOCK_SESSION_IDS.interview,
+    title: "Session 20 Nov 2026 09:30",
+    status: "ended",
+    startedAt: "2026-11-20T09:30:00Z",
+    endedAt: "2026-11-20T09:55:00Z",
+    durationMs: 25 * 60_000,
+    sttEngine: "deepgram",
+    summaryLine: null,
+    personalContextOn: false,
+  },
 ];
+
+const seedDetails = (): Map<string, MockDetail> =>
+  new Map([
+    [
+      MOCK_SESSION_IDS.sync,
+      {
+        segments: [
+          seg(MOCK_SESSION_IDS.sync, 1, "them", 0, "Thanks for joining. Where are we on the beta?"),
+          seg(
+            MOCK_SESSION_IDS.sync,
+            2,
+            "you",
+            5000,
+            "The installer is signed and the last blocker is fixed.",
+          ),
+          seg(MOCK_SESSION_IDS.sync, 3, "them", 11000, "Great, then let's ship the beta on Friday."),
+        ],
+        exchanges: [
+          {
+            id: `${MOCK_SESSION_IDS.sync}-ex-1`,
+            threadId: null,
+            mode: "say",
+            tier: "fast",
+            provider: "opencode_go",
+            model: "glm-4.6",
+            userText: null,
+            responseText: "Confirm the date and ask who will write the **release notes**.",
+            status: "done",
+            errorCode: null,
+            inputTokens: 820,
+            outputTokens: 40,
+            firstTokenMs: 410,
+            totalMs: 900,
+            createdAt: "2026-11-25T14:00:12Z",
+          },
+        ],
+        notes: {
+          suggestedTitle: "Weekly sync",
+          markdown:
+            "## Summary\nWeekly sync: agreed to ship the beta on Friday.\n\n## Decisions\n- Ship the beta on Friday.\n\n## Action items\n- Write the release notes.",
+          model: "glm-4.6",
+          createdAt: "2026-11-25T14:43:00Z",
+        },
+      },
+    ],
+    [
+      MOCK_SESSION_IDS.interview,
+      {
+        segments: [
+          seg(MOCK_SESSION_IDS.interview, 1, "them", 0, "Can you walk me through the quarterly budget?"),
+          seg(MOCK_SESSION_IDS.interview, 2, "you", 6000, "Sure, marketing spend went up by ten percent."),
+        ],
+        exchanges: [],
+        // Notes failed for this one, so the library can offer "Regenerate notes".
+        notes: null,
+      },
+    ],
+  ]);
+
 let sessions = seedSessions();
+let details = seedDetails();
+/** Sessions the mock treats as found `active` at launch (SES-003). */
+let interrupted = new Set<string>();
+/** How long the mock takes to "write" notes before `notes://ready`. */
+export const MOCK_NOTES_DELAY_MS = 300;
 /** The mock starts with OpenCode Go added (no key yet), so Settings has something to show. */
 const seedSettings = (): Settings => ({
   ...structuredClone(defaultSettings),
@@ -138,6 +244,8 @@ let failNextSet: UserError | null = null;
 export function resetMockData(): void {
   settings = seedSettings();
   sessions = seedSessions();
+  details = seedDetails();
+  interrupted = new Set();
   keys = new Set();
   docs = [];
   failNextSet = null;
@@ -149,6 +257,64 @@ export function resetMockData(): void {
  */
 export function failNextSettingsSet(error: UserError): void {
   failNextSet = error;
+}
+
+/**
+ * Test and dev hook: adds a session that was still `active` when Veilr last closed, so
+ * `session_pending_recovery` returns it (SES-003). Returns its summary.
+ */
+export function seedInterruptedSession(): SessionSummary {
+  const id = MOCK_SESSION_IDS.interrupted;
+  const s: SessionSummary = {
+    id,
+    title: "Session 1 Dec 2026 16:10",
+    status: "active",
+    startedAt: "2026-12-01T16:10:00Z",
+    endedAt: null,
+    durationMs: 18 * 60_000,
+    sttEngine: "whisper_local",
+    summaryLine: null,
+    personalContextOn: true,
+  };
+  sessions = [s, ...sessions.filter((x) => x.id !== id)];
+  details.set(id, {
+    segments: [seg(id, 1, "them", 0, "Let's go over the hiring plan for next quarter.")],
+    exchanges: [],
+    notes: null,
+  });
+  interrupted.add(id);
+  return s;
+}
+
+/** Writes mock notes for `id` after {@link MOCK_NOTES_DELAY_MS}, then emits `notes://ready`. */
+function writeNotesLater(id: string): void {
+  setTimeout(() => {
+    const s = sessions.find((x) => x.id === id);
+    const d = details.get(id);
+    if (!s || !d) return;
+    const firstLine = d.segments[0]?.text ?? "A short conversation.";
+    const summary = `Discussed: ${firstLine}`;
+    d.notes = {
+      suggestedTitle: null,
+      markdown: `## Summary\n${summary}\n\n## Action items\n- Follow up on the points above.`,
+      model: "mock-smart",
+      createdAt: now(),
+    };
+    s.summaryLine = summary;
+    emit("notes://ready", { sessionId: id });
+  }, MOCK_NOTES_DELAY_MS);
+}
+
+/** Matches like the FTS5 search: title, transcript and notes (SES-005). */
+function matches(s: SessionSummary, query: string): boolean {
+  const q = query.toLowerCase();
+  const d = details.get(s.id);
+  return [
+    s.title,
+    s.summaryLine ?? "",
+    d?.notes?.markdown ?? "",
+    ...(d?.segments.map((x) => x.text) ?? []),
+  ].some((text) => text.toLowerCase().includes(q));
 }
 
 const invalid = (message: string): UserError => ({ code: "internal", message, action: null });
@@ -221,6 +387,7 @@ export const dataHandlers: Handlers = {
       personalContextOn: settings.personal.enabled,
     };
     sessions = [s, ...sessions];
+    details.set(s.id, { segments: [], exchanges: [], notes: null });
     emit("state://session", s);
     return s;
   },
@@ -230,32 +397,59 @@ export const dataHandlers: Handlers = {
     s.status = "ended";
     s.endedAt = now();
     emit("state://session", null);
-    setTimeout(() => emit("notes://ready", { sessionId: id }), 800);
+    writeNotesLater(id);
     return s;
   },
-  session_active: () => sessions.find((s) => s.status === "active") ?? null,
+  session_active: () => sessions.find((s) => s.status === "active" && !interrupted.has(s.id)) ?? null,
   session_list: ({ query, limit, offset }) =>
-    sessions
-      .filter((s) => !query || s.title.toLowerCase().includes(query.toLowerCase()))
-      .slice(offset, offset + limit),
+    sessions.filter((s) => !query?.trim() || matches(s, query.trim())).slice(offset, offset + limit),
   session_get: ({ id }) => {
     const s = sessions.find((x) => x.id === id);
     if (!s) throw notFound();
-    return { summary: s, segments: [], exchanges: [], notes: null };
+    const d = details.get(id) ?? { segments: [], exchanges: [], notes: null };
+    return structuredClone({ summary: s, ...d });
   },
   session_rename: ({ id, title }) => {
     const s = sessions.find((x) => x.id === id);
     if (!s) throw notFound();
-    s.title = title;
+    if (!title.trim()) throw invalid("Give the session a title.");
+    s.title = title.trim();
     return null;
   },
   session_delete: ({ id }) => {
     sessions = sessions.filter((s) => s.id !== id);
+    details.delete(id);
+    interrupted.delete(id);
     return null;
   },
-  session_export: ({ id, opts }) => opts.path ?? `${id}.${opts.format === "text" ? "txt" : "md"}`,
-  session_pending_recovery: () => [],
-  session_resolve_recovery: () => null,
+  session_export: ({ id, opts }) => {
+    if (!sessions.some((s) => s.id === id)) throw notFound();
+    return opts.path ?? `C:\\Users\\you\\Documents\\Veilr\\${id}.${opts.format === "text" ? "txt" : "md"}`;
+  },
+  session_pending_recovery: () => sessions.filter((s) => interrupted.has(s.id)),
+  session_resolve_recovery: ({ id, choice }) => {
+    const s = sessions.find((x) => x.id === id);
+    if (!s) throw notFound();
+    interrupted.delete(id);
+    if (choice === "resume") {
+      s.status = "active";
+      emit("state://session", s);
+    } else if (choice === "end_and_generate_notes") {
+      s.status = "ended";
+      s.endedAt = now();
+      writeNotesLater(id);
+    } else {
+      s.status = "recovered";
+    }
+    return null;
+  },
+  session_regenerate_notes: ({ id }) => {
+    const s = sessions.find((x) => x.id === id);
+    if (!s) throw notFound();
+    if (s.status === "active") throw invalid("End the session first; notes are written when it ends.");
+    writeNotesLater(id);
+    return null;
+  },
 
   providers_list: () => providerInfo(),
   provider_save: ({ config }) => {
@@ -376,6 +570,8 @@ export const dataHandlers: Handlers = {
 
   data_wipe: () => {
     sessions = [];
+    details = new Map();
+    interrupted = new Set();
     docs = [];
     keys = new Set();
     settings = structuredClone(defaultSettings);
@@ -386,6 +582,8 @@ export const dataHandlers: Handlers = {
 // Browser dev only: mic and system levels at 10 Hz (AUD-006), so the Settings level meters can
 // be tried without audio. Never runs under Vitest; tests emit `audio://levels` themselves.
 if (import.meta.env.DEV && import.meta.env.MODE !== "test" && typeof window !== "undefined") {
+  // `?recovery` in the URL simulates a session interrupted by a crash (B6-09).
+  if (new URLSearchParams(location.search).has("recovery")) seedInterruptedSession();
   let t = 0;
   setInterval(() => {
     t += 1;
