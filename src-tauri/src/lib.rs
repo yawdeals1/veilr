@@ -14,6 +14,7 @@ pub mod events;
 pub mod hotkeys;
 pub mod logging;
 pub mod panic;
+pub mod perf;
 pub mod settings_sync;
 pub mod stt;
 pub mod tray;
@@ -28,6 +29,7 @@ use crate::wm::overlay::{OverlayController, OverlayGeometry, PlacementSaver};
 
 /// Builds and runs the Tauri application. Blocks until the app exits.
 pub fn run() {
+    perf::launched();
     init_logging();
 
     // Where the panel is; the screen capturer picks its monitor from this (SCR-001).

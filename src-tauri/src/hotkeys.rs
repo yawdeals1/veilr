@@ -306,6 +306,7 @@ pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
         .try_state::<HotkeyMap>()
         .and_then(|m| m.0.lock().ok().and_then(|m| m.get(&shortcut.id()).copied()));
     if let Some(b) = binding {
+        crate::perf::hotkey(b.action);
         dispatch(app, b);
     }
 }

@@ -240,7 +240,7 @@ Total: 5 milestones, 44 issues.
 - [x] **A5-04 E2E tests with tauri-driver**
   - What: WebdriverIO + `tauri-driver`: hotkey → mock answer streams; Ask flow; click-through toggle.
   - Done when: E2E suite passes locally and in CI.
-- [ ] **A5-05 Performance harness**
+- [x] **A5-05 Performance harness**
   - What: Tracing spans plus a script that measures the PER targets on reference hardware.
   - Done when: Script outputs a table of PER numbers.
 - [ ] **A5-06 Launch at Windows startup**

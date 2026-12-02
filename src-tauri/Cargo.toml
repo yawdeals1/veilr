@@ -20,6 +20,10 @@ whisper = ["veilr-stt-local/whisper"]
 # Dev only (A2-08, AUD-009): dump both channels' STT input to WAV. `pnpm tauri dev --features debug-wav`.
 # Refused in release builds by veilr-audio.
 debug-wav = ["veilr-audio/debug-wav"]
+# Perf harness only (A5-05): `pnpm perf` builds a release app with this. With `VEILR_PERF=1` it
+# records timing marks, seeds mock settings and streams a long mock answer (src/perf.rs).
+# Never enabled in shipped builds.
+perf = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -43,7 +47,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Threading"] }
 
 [dev-dependencies]
 async-trait.workspace = true
