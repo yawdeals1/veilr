@@ -161,9 +161,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-diagnostics
-          path: |
-            target/e2e/*.log
-            ~/AppData/Local/com.veilr.app/logs/
+          path: target/e2e/*.log
           if-no-files-found: ignore
 
   publish:
