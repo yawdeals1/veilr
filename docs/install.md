@@ -66,8 +66,9 @@ Veilr starts with a setup wizard: pick an AI provider and paste your own API key
 stored in Windows Credential Manager, never in a file), then choose a transcription engine.
 The overlay appears at the top right of your screen. Press **Ctrl+\\** to show or hide it.
 
-To start Veilr when you sign in to Windows, right-click the Veilr tray icon and tick
-**Launch at startup**. It's off by default. Untick it to stop.
+To start Veilr when you sign in to Windows, turn on **Settings → Appearance → Start Veilr
+when Windows starts**, or right-click the Veilr tray icon and tick **Launch at startup**.
+It's off by default.
 
 ## Uninstalling
 
