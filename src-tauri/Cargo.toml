@@ -38,6 +38,8 @@ async-trait.workspace = true
 base64 = "0.22"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
+# Launch at startup (A5-06, F-PR-06). MIT OR Apache-2.0.
+tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 serde.workspace = true
 serde_json.workspace = true
