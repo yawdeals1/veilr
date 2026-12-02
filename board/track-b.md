@@ -255,30 +255,30 @@ Total: 6 milestones, 49 issues.
 | [#92](https://github.com/yawdeals1/veilr/issues/92) | **B6-08** Onboarding wizard | M | ONB-001, ONB-002, F-ON-01, F-ON-02 |
 | [#93](https://github.com/yawdeals1/veilr/issues/93) | **B6-09** Crash recovery prompt | S | SES-003 |
 
-- [ ] **B6-01 Settings window shell**
+- [x] **B6-01 Settings window shell**
   - What: Sections: Providers, Models, Transcription, Audio devices, Hotkeys, Personal context, Sessions and privacy, Appearance, Advanced, About.
   - Done when: All sections navigable in the browser with mock data.
-- [ ] **B6-02 Providers and model tiers UI**
+- [x] **B6-02 Providers and model tiers UI**
   - What: Add provider, masked key, test connection, model picker (live list, refresh, manual entry), vision flag, OpenCode Go opt-in notice for non-Code modes, Go usage meters.
   - Done when: Vitest covers add/test/save flows and the Go notice.
-- [ ] **B6-03 Transcription and audio devices UI**
+- [x] **B6-03 Transcription and audio devices UI**
   - What: Engine choice, whisper model list/download/delete with progress and license links, mic/output pickers, live level meters, per-channel enable, VAD silence slider, language.
   - Done when: Download progress and level meters render from mock events.
-- [ ] **B6-04 Hotkeys editor**
+- [x] **B6-04 Hotkeys editor**
   - What: Capture a key combo, show conflicts and OS errors from the command result.
   - Done when: Vitest covers conflict display.
-- [ ] **B6-05 Remaining settings sections**
+- [x] **B6-05 Remaining settings sections**
   - What: Personal context, Sessions and privacy (retention, attach screenshots, delete all data with confirm), Appearance, Advanced (windows, budgets, timeouts, prompt overrides), About (version, licenses, responsible use).
   - Done when: Every field saves through `settings_set` in the mock.
-- [ ] **B6-06 Settings import/export (no keys)**
+- [x] **B6-06 Settings import/export (no keys)**
   - What: Export and import settings JSON excluding keys.
   - Done when: Exported file contains no key material.
-- [ ] **B6-07 Session library window**
+- [x] **B6-07 Session library window**
   - What: List, search, detail view (transcript, exchanges, notes), rename, delete, export, regenerate notes.
   - Done when: Vitest covers search and rename.
-- [ ] **B6-08 Onboarding wizard**
+- [x] **B6-08 Onboarding wizard**
   - What: Responsible-use notice (required), devices + level test, transcription choice + model download, provider key + tier setup + test, hotkey overview, capture test. All steps skippable except the notice; revisit from Settings.
   - Done when: Full wizard completes in the browser with mocks; notice cannot be skipped.
-- [ ] **B6-09 Crash recovery prompt**
+- [x] **B6-09 Crash recovery prompt**
   - What: Dialog offering Resume / End and generate notes / Keep as is. Component in `src/windows/onboarding/recovery/`.
   - Done when: Each choice calls `resolve_recovery` with the right value in the mock.
