@@ -3,8 +3,8 @@
 //!
 //! - [`ModelManager`] stores models in `<app data>\models` (`%APPDATA%\com.veilr.app\models`,
 //!   SRS §6 storage table) and backs the `stt_model_*` commands.
-//! - [`SttRegistry`] maps each `SttEngineId` to an engine: local whisper, plus the
-//!   contract's `MockSttEngine` for cloud ids until the join.
+//! - [`SttRegistry`] maps each `SttEngineId` to an engine: local whisper and Track B's
+//!   cloud engines (the contract's `MockSttEngine` for cloud ids when running on mocks).
 //! - [`Pipeline`] is the audio engine's `FrameSink`; `audio.rs` starts and stops it with
 //!   the session.
 
@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Manager};
-use veilr_contract::{EventSink, TranscriptSink};
+use veilr_contract::{EventSink, SttEngine, TranscriptSink};
 use veilr_stt_local::ModelManager;
 
 pub use pipeline::{Pipeline, SessionStt};
@@ -42,6 +42,7 @@ pub fn init(
     app: &AppHandle,
     events: Arc<dyn EventSink>,
     transcript: Arc<dyn TranscriptSink>,
+    cloud: Vec<Arc<dyn SttEngine>>,
 ) -> Arc<Pipeline> {
     let models: Models = Arc::new(ModelManager::new(models_dir(app), events.clone()));
     app.manage(models.clone());
@@ -54,8 +55,14 @@ pub fn init(
         drop(models);
         tracing::warn!("built without the whisper feature: local transcription is unavailable");
     }
-    // Pre-join: cloud engines are scripted mocks (plan.md §7).
-    registry.register_cloud_mocks();
+    // Track B's cloud engines (J-01); the scripted mocks when running on mocks.
+    if cloud.is_empty() {
+        registry.register_cloud_mocks();
+    } else {
+        for engine in cloud {
+            registry.register(engine);
+        }
+    }
 
     Arc::new(Pipeline::new(Arc::new(registry), events, transcript))
 }

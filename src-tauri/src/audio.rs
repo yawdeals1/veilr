@@ -34,7 +34,12 @@ pub type Audio = Arc<AudioEngine>;
 pub fn init(app: &AppHandle) -> Audio {
     let state = app.state::<AppState>().inner().clone();
     let events = Arc::new(TauriEventSink::new(app.clone()));
-    let pipeline = stt::init(app, events.clone(), state.transcript.clone());
+    let pipeline = stt::init(
+        app,
+        events.clone(),
+        state.transcript.clone(),
+        state.cloud_stt.clone(),
+    );
     let engine: Audio = Arc::new(AudioEngine::new(
         veilr_audio::platform(),
         pipeline.clone(),

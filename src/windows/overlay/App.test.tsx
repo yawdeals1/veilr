@@ -54,6 +54,21 @@ describe("overlay", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("says when meeting notes are ready and opens the library (SES-004, J-02)", async () => {
+    const open = vi.spyOn(ipc, "windowOpen");
+    render(<App />);
+    await settle();
+    expect(screen.queryByText(/notes are ready/)).toBeNull();
+    act(() => emit("notes://ready", { sessionId: "00000000-0000-0000-0000-000000000001" }));
+    expect(screen.getByText(/notes are ready/)).toBeInTheDocument();
+    await act(async () => {
+      screen.getByRole("button", { name: "Open library" }).click();
+      await Promise.resolve();
+    });
+    expect(open).toHaveBeenCalledWith("library");
+    expect(screen.queryByText(/notes are ready/)).toBeNull();
+  });
+
   it("shows pause/resume in the header (AUD-007, F-AU-08)", async () => {
     render(<App />);
     expect(await screen.findByText("listening")).toBeInTheDocument();
