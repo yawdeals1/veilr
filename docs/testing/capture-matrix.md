@@ -62,10 +62,40 @@ clipboard and inspected. The panel was visible on screen, with exclusion `exclud
 | 26 Nov 2026 | 11, 26H2 (26300) | Rectangle covering the whole screen (1912×1072), standing in for full-screen mode | off | **Pass**: panel area shows the window behind it | dev build |
 | _pending_ | | Window mode, video, click-through on, Settings/Library windows | | | not run yet |
 
+### Recording and conferencing apps (A5-08, SRS §10.2 item 2)
+
+These need a person: a meeting needs a **second participant** (a second account on a phone
+or another PC) to look at what the share actually sends. The sender's own preview isn't
+enough, because some apps draw it locally.
+
+For each row: share the **entire screen** with the panel visible over recognisable
+content, and check on the receiving side. Then share **just the window behind the panel**
+(where the app offers window sharing): the panel must not appear on top of it either. Do
+each with click-through off and on. Record the app version, and anything odd (flicker, a
+black box, the panel appearing for a moment when sharing starts).
+
+Result values: **Pass** (panel absent, content behind it visible), **Black box** (panel
+area blacked out: a partial pass, record it), **Fail** (panel visible).
+
+| Date | Windows | App and version | Capture mode | Screen share | Window share | Click-through on | Notes |
+|---|---|---|---|---|---|---|---|
+| _pending_ | | OBS Studio | Display Capture: Windows 10 (1903 and up) / WGC | | n/a | | Also try Window Capture of the window behind |
+| _pending_ | | OBS Studio | Display Capture: DXGI Desktop Duplication | | n/a | | |
+| _pending_ | | OBS Studio | Display Capture: BitBlt (legacy) | | n/a | | Pick the mode in the source's properties |
+| _pending_ | | Snipping Tool | Window mode, video | | | | Rows still open from the table above |
+| _pending_ | | Microsoft Teams (new) | Share content → Screen | | | | |
+| _pending_ | | Google Meet in Chrome | Present → Entire screen | | | | Also Present → A window |
+| _pending_ | | Google Meet in Chrome | Present → A tab | n/a | n/a | n/a | The panel isn't in a tab; expect Pass, record it once |
+| _pending_ | | Zoom Workplace | Screen capture mode: Automatically select | | | | Mode is set in Zoom Settings → Share screen → Advanced → Screen capture mode |
+| _pending_ | | Zoom Workplace | Advanced capture with window filtering | | | | |
+| _pending_ | | Zoom Workplace | Advanced capture without window filtering | | | | |
+| _pending_ | | Zoom Workplace | Legacy operating systems | | | | Oldest path; a black box is likely |
+| _pending_ | | Discord | Screen share → Screens | | | | Also the "Applications" tab |
+
 ## Known limits
 
 - Capture exclusion needs Windows 10 version 2004 or later. Older builds fall back to
   `WDA_MONITOR` (black box) and the panel says so.
 - Hardware capture cards and phone cameras pointed at the screen can't be blocked.
-- Some conferencing apps capture in ways not covered here (Zoom, Teams and Meet share
-  checks are added when they're run).
+- Conferencing apps can capture in ways the API checks above don't cover; their rows
+  above are the record. Screen-share hiding stays **best-effort**.
