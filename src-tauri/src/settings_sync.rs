@@ -41,12 +41,10 @@ pub fn spawn(app: &AppHandle) {
                 }
             }
             if next.launch_at_startup != prev.launch_at_startup {
-                let (app2, on) = (app.clone(), next.launch_at_startup);
+                let on = next.launch_at_startup;
                 crate::tray::set_launch_at_startup(&app, on);
-                let res = tauri::async_runtime::spawn_blocking(move || {
-                    crate::autostart::apply(&app2, on)
-                })
-                .await;
+                let res =
+                    tauri::async_runtime::spawn_blocking(move || crate::autostart::apply(on)).await;
                 if let Ok(Err(e)) = res {
                     crate::ai::report(&app, e);
                 }
