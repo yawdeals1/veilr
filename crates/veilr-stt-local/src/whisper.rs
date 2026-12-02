@@ -10,9 +10,15 @@
 //!   `WhisperState`. A semaphore lets one inference run at a time, because each one
 //!   already uses every thread it is given (default: physical cores minus one). Finals
 //!   wait for their turn; partials are skipped when the other channel is busy.
+//! - Finals come first (PER-005): while a final waits for the gate, no partial starts, and
+//!   a running partial is aborted through whisper's abort callback.
+//! - Partials shrink whisper's encoder window (`audio_ctx`) to the audio they hold instead
+//!   of encoding the full 30 s, which is most of their cost (PER-007). Finals keep the full
+//!   window, so their accuracy is unchanged.
 //! - The model is checked against its SHA-256 before it is loaded (SEC-006).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Once};
 use std::time::Instant;
 
@@ -68,6 +74,8 @@ pub struct WhisperEngine {
     models: Arc<ModelManager>,
     loaded: Mutex<Option<(PathBuf, Arc<WhisperContext>)>>,
     gate: Arc<Semaphore>,
+    /// Finals waiting for the gate, across both channels.
+    finals_waiting: Arc<AtomicUsize>,
     opts: WhisperOptions,
 }
 
@@ -84,6 +92,7 @@ impl WhisperEngine {
             models,
             loaded: Mutex::new(None),
             gate: Arc::new(Semaphore::new(1)),
+            finals_waiting: Arc::new(AtomicUsize::new(0)),
             opts,
         }
     }
@@ -162,6 +171,7 @@ impl SttEngine for WhisperEngine {
             },
             opts: self.opts.clone(),
             gate: self.gate.clone(),
+            finals_waiting: self.finals_waiting.clone(),
             events: events_tx,
         };
         tokio::spawn(stream.run(audio_rx));
@@ -186,6 +196,7 @@ struct Stream {
     params: Params,
     opts: WhisperOptions,
     gate: Arc<Semaphore>,
+    finals_waiting: Arc<AtomicUsize>,
     events: mpsc::Sender<SttEvent>,
 }
 
@@ -220,8 +231,14 @@ impl Stream {
                         }
                         since_partial = 0;
                     } else if partial_every.is_some_and(|n| since_partial >= n) && rx.is_empty() {
-                        // Caught up with the pipeline and the CPU is free: show progress.
-                        if let Ok(permit) = self.gate.clone().try_acquire_owned() {
+                        // Caught up with the pipeline, no final waiting and the CPU is free:
+                        // show progress.
+                        let permit = if self.finals_waiting.load(Ordering::SeqCst) == 0 {
+                            self.gate.clone().try_acquire_owned().ok()
+                        } else {
+                            None
+                        };
+                        if let Some(permit) = permit {
                             since_partial = 0;
                             let text = self.infer(buf.clone(), Kind::Partial).await;
                             drop(permit);
@@ -268,7 +285,10 @@ impl Stream {
         }
         let audio_ms = samples.len() / SAMPLES_PER_MS;
         let t0 = Instant::now();
+        // Announce the wait so a running partial stops and no new one starts.
+        self.finals_waiting.fetch_add(1, Ordering::SeqCst);
         let permit = self.gate.clone().acquire_owned().await;
+        self.finals_waiting.fetch_sub(1, Ordering::SeqCst);
         let result = self.infer(samples, Kind::Final).await;
         drop(permit);
         tracing::debug!(
@@ -297,8 +317,9 @@ impl Stream {
             None => self.ctx.create_state().map_err(|_| infer_error())?,
         };
         let params = self.params.clone();
+        let waiting = self.finals_waiting.clone();
         let joined = tokio::task::spawn_blocking(move || {
-            let r = transcribe(&mut state, &samples, &params, kind);
+            let r = transcribe(&mut state, &samples, &params, kind, waiting);
             (state, r)
         })
         .await;
@@ -306,6 +327,11 @@ impl Stream {
             Ok((state, r)) => {
                 self.state = Some(state);
                 r.map_err(|e| {
+                    if kind == Kind::Partial {
+                        // Most likely aborted for a final; partials are disposable.
+                        tracing::debug!(channel = ?self.channel, error = %e, "whisper partial stopped");
+                        return infer_error();
+                    }
                     tracing::warn!(channel = ?self.channel, error = %e, "whisper inference failed");
                     infer_error()
                 })
@@ -316,12 +342,44 @@ impl Stream {
     }
 }
 
+/// Encoder positions per second of audio (whisper: 1500 for its 30 s window).
+const AUDIO_CTX_PER_S: usize = 50;
+/// Encoder positions added to a partial's window, so words at the end aren't cut.
+const AUDIO_CTX_MARGIN: usize = 64;
+/// Smallest partial window (about 10 s): tighter windows make whisper repeat itself on
+/// short audio.
+const AUDIO_CTX_MIN: usize = 512;
+/// Whisper's full encoder window.
+const AUDIO_CTX_FULL: usize = 1500;
+
+/// Encoder window for a partial over `samples` samples: the audio plus a margin, at most
+/// the full window.
+pub fn partial_audio_ctx(samples: usize) -> usize {
+    let secs = samples.div_ceil(STT_SAMPLE_RATE_HZ as usize);
+    (secs * AUDIO_CTX_PER_S + AUDIO_CTX_MARGIN).clamp(AUDIO_CTX_MIN, AUDIO_CTX_FULL)
+}
+
+/// Token cap for a partial over `samples` samples: about 3 tokens per second plus a few.
+pub fn partial_max_tokens(samples: usize) -> usize {
+    samples.div_ceil(STT_SAMPLE_RATE_HZ as usize) * 3 + 8
+}
+
+/// whisper.cpp abort callback: stop when a final is waiting. `data` points to the engine's
+/// `finals_waiting` counter.
+unsafe extern "C" fn abort_if_final_waiting(data: *mut std::ffi::c_void) -> bool {
+    // SAFETY: the caller passes a pointer to an `AtomicUsize` that outlives the call.
+    let waiting = unsafe { &*data.cast::<AtomicUsize>() };
+    waiting.load(Ordering::SeqCst) > 0
+}
+
 /// One whisper pass. Pads very short audio to one second, which whisper handles better.
+/// A partial uses a window sized to its audio and stops early once a final waits.
 fn transcribe(
     state: &mut WhisperState,
     samples: &[f32],
     p: &Params,
     kind: Kind,
+    finals_waiting: Arc<AtomicUsize>,
 ) -> Result<String, whisper_rs::WhisperError> {
     let mut padded: Vec<f32>;
     let mut audio = samples;
@@ -338,6 +396,21 @@ fn transcribe(
     fp.set_no_context(true);
     fp.set_no_timestamps(true);
     fp.set_single_segment(kind == Kind::Partial);
+    if kind == Kind::Partial {
+        let ctx = partial_audio_ctx(audio.len());
+        fp.set_audio_ctx(i32::try_from(ctx).unwrap_or(0));
+        // Speech runs at about 3 tokens a second; the cap stops the repetition a short
+        // window can cause.
+        fp.set_max_tokens(i32::try_from(partial_max_tokens(audio.len())).unwrap_or(0));
+        // `set_abort_callback_safe` (whisper-rs 0.16) casts its boxed closure to the wrong
+        // type, so the plain callback is used with a pointer to the counter instead.
+        // SAFETY: `abort_if_final_waiting` only reads an `AtomicUsize` through the pointer,
+        // and `finals_waiting` (an `Arc` that owns it) outlives `state.full` below.
+        unsafe {
+            fp.set_abort_callback(Some(abort_if_final_waiting));
+            fp.set_abort_callback_user_data(Arc::as_ptr(&finals_waiting).cast_mut().cast());
+        }
+    }
     fp.set_suppress_blank(true);
     fp.set_suppress_nst(true);
     fp.set_print_special(false);
@@ -427,6 +500,16 @@ mod tests {
         assert!(is_near_silent(&vec![0.0; 16_000]));
         assert!(is_near_silent(&vec![0.0005; 16_000]));
         assert!(!is_near_silent(&vec![0.01; 16_000]));
+    }
+
+    #[test]
+    fn partial_window_fits_the_audio() {
+        // 50 positions per second plus the margin, between about 10 s and the full window.
+        assert_eq!(partial_audio_ctx(16_000), 512);
+        assert_eq!(partial_audio_ctx(12 * 16_000), 664);
+        assert_eq!(partial_audio_ctx(12 * 16_000 + 1), 714);
+        assert_eq!(partial_audio_ctx(40 * 16_000), 1500);
+        assert_eq!(partial_max_tokens(3 * 16_000), 17);
     }
 
     #[test]

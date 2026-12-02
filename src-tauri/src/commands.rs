@@ -152,6 +152,16 @@ pub async fn session_resolve_recovery(
     Ok(())
 }
 
+/// `session_regenerate_notes`: writes an ended session's notes again in the background
+/// (SES-004). The session service emits `notes://ready` when they are stored.
+#[tauri::command]
+pub async fn session_regenerate_notes(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> Result<(), UserError> {
+    state.sessions.regenerate_notes(id).await
+}
+
 // ---------------------------------------------------------------------------------------------
 // Listening and audio
 // ---------------------------------------------------------------------------------------------
@@ -213,6 +223,8 @@ pub fn ai_cancel(state: State<'_, AppState>, request_id: RequestId) {
 #[tauri::command]
 pub fn ai_attach(panel: State<'_, PanelChannel>, on_event: Channel<ResponseEvent>) {
     panel.attach(on_event);
+    // The overlay attaches once it has mounted: the cold-start mark (PER-001).
+    crate::perf::overlay_ready();
 }
 
 // ---------------------------------------------------------------------------------------------

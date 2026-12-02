@@ -31,7 +31,8 @@
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
         "compression": "lzma",
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "installerHooks": "nsis/hooks.nsh"
       }
     },
     "icon": [
