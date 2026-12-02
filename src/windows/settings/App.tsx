@@ -1,10 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { Tabs } from "@/components/ui";
 import type { SettingsSection } from "@/lib/bindings/SettingsSection";
-import { Section } from "./fields";
+import { About } from "./sections/About";
+import { Advanced } from "./sections/Advanced";
+import { Appearance } from "./sections/Appearance";
 import { Audio } from "./sections/Audio";
 import { Hotkeys } from "./sections/Hotkeys";
 import { Models } from "./sections/Models";
+import { Personal } from "./sections/Personal";
+import { Privacy } from "./sections/Privacy";
 import { Providers } from "./sections/Providers";
 import { Transcription } from "./sections/Transcription";
 import { SettingsContext, useSettingsStore, type SaveStatus } from "./store";
@@ -16,16 +20,12 @@ const SECTIONS: ReadonlyArray<{ value: SettingsSection; label: string; render: (
   { value: "transcription", label: "Transcription", render: () => <Transcription /> },
   { value: "audio", label: "Audio devices", render: () => <Audio /> },
   { value: "hotkeys", label: "Hotkeys", render: () => <Hotkeys /> },
-  { value: "personal", label: "Personal context", render: () => <Pending title="Personal context" /> },
-  { value: "privacy", label: "Sessions and privacy", render: () => <Pending title="Sessions and privacy" /> },
-  { value: "appearance", label: "Appearance", render: () => <Pending title="Appearance" /> },
-  { value: "advanced", label: "Advanced", render: () => <Pending title="Advanced" /> },
-  { value: "about", label: "About", render: () => <Pending title="About" /> },
+  { value: "personal", label: "Personal context", render: () => <Personal /> },
+  { value: "privacy", label: "Sessions and privacy", render: () => <Privacy /> },
+  { value: "appearance", label: "Appearance", render: () => <Appearance /> },
+  { value: "advanced", label: "Advanced", render: () => <Advanced /> },
+  { value: "about", label: "About", render: () => <About /> },
 ];
-
-function Pending({ title }: { title: string }) {
-  return <Section title={title} description="This section is coming soon." />;
-}
 
 /** The section named in the URL hash (`settings/index.html#hotkeys`), so links can open a section. */
 function initialSection(): SettingsSection {
