@@ -6,6 +6,7 @@ import type { PersonalDoc } from "../bindings/PersonalDoc";
 import type { ProviderInfo } from "../bindings/ProviderInfo";
 import type { SessionSummary } from "../bindings/SessionSummary";
 import type { Settings } from "../bindings/Settings";
+import type { UserError } from "../bindings/UserError";
 import { emit, type Handlers } from "./bus";
 
 /** Mirrors `Settings::default()` in `crates/veilr-contract/src/settings.rs`. */
@@ -65,7 +66,7 @@ export const defaultSettings: Settings = {
 };
 
 let settings: Settings = structuredClone(defaultSettings);
-let sessions: SessionSummary[] = [
+const seedSessions = (): SessionSummary[] => [
   {
     id: "0193a1b2-0000-7000-8000-000000000001",
     title: "Session 25 Nov 2026 14:00",
@@ -78,7 +79,8 @@ let sessions: SessionSummary[] = [
     personalContextOn: true,
   },
 ];
-let providers: ProviderInfo[] = [
+let sessions = seedSessions();
+const seedProviders = (): ProviderInfo[] => [
   {
     config: {
       id: "opencode_go",
@@ -91,7 +93,77 @@ let providers: ProviderInfo[] = [
     hasKey: false,
   },
 ];
+let providers = seedProviders();
 let docs: PersonalDoc[] = [];
+let failNextSet: UserError | null = null;
+
+/** Test hook: puts the mock back in its initial state. */
+export function resetMockData(): void {
+  settings = structuredClone(defaultSettings);
+  sessions = seedSessions();
+  providers = seedProviders();
+  docs = [];
+  failNextSet = null;
+}
+
+/**
+ * Test and dev hook: the next `settings_set` fails with `error`, as the Core does when
+ * Windows refuses to register a hotkey (HKY-002).
+ */
+export function failNextSettingsSet(error: UserError): void {
+  failNextSet = error;
+}
+
+const invalid = (message: string): UserError => ({ code: "internal", message, action: null });
+
+/** The checks `SettingsService::set` makes (`crates/veilr-store/src/settings.rs`), same messages. */
+function validate(s: Settings): UserError | null {
+  if (s.overlay.opacity < 0.4 || s.overlay.opacity > 1)
+    return invalid("Opacity must be between 40% and 100%.");
+  if (s.overlay.fontSizePx < 12 || s.overlay.fontSizePx > 20)
+    return invalid("Font size must be between 12 and 20 px.");
+  if (s.stt.vadSilenceMs < 300 || s.stt.vadSilenceMs > 2000)
+    return invalid("The pause before a sentence ends must be between 300 and 2000 ms.");
+  if (s.stt.threads === 0) return invalid("Transcription needs at least 1 thread.");
+  for (const [name, t] of [
+    ["Fast", s.tiers.fast],
+    ["Smart", s.tiers.smart],
+  ] as const) {
+    if (t.temperature < 0 || t.temperature > 2)
+      return invalid(`${name} tier temperature must be between 0 and 2.`);
+    if (t.maxOutputTokens <= 0) return invalid(`${name} tier needs a maximum answer length above 0 tokens.`);
+  }
+  const c = s.context;
+  if ([c.sayWindowSec, c.assistWindowSec, c.askWindowSec].includes(0))
+    return invalid("Context windows must be at least 1 second.");
+  if (c.fastBudgetTokens === 0 || c.smartBudgetTokens === 0) return invalid("Token budgets must be above 0.");
+  const t = s.timeouts;
+  if ([t.connectSec, t.firstTokenFastSec, t.firstTokenSmartSec, t.idleSec].includes(0))
+    return invalid("Timeouts must be at least 1 second.");
+  if (s.privacy.retentionDays === 0)
+    return invalid('Keep sessions for at least 1 day, or choose "Keep forever".');
+  const hk = s.hotkeys;
+  const seen = new Set<string>();
+  for (const a of [
+    hk.toggleOverlay,
+    hk.say,
+    hk.assist,
+    hk.ask,
+    hk.recap,
+    hk.code,
+    hk.toggleTier,
+    hk.toggleListening,
+    hk.toggleClickThrough,
+    hk.cancel,
+  ]) {
+    const key = a.trim().toLowerCase();
+    if (!key) continue;
+    if (seen.has(key))
+      return invalid(`The hotkey ${a} is used for two actions. Pick a different one for one of them.`);
+    seen.add(key);
+  }
+  return null;
+}
 
 const notFound = () => ({ code: "storage", message: "That session no longer exists.", action: null });
 const now = () => new Date().toISOString();
@@ -185,6 +257,13 @@ export const dataHandlers: Handlers = {
 
   settings_get: () => settings,
   settings_set: ({ settings: next }) => {
+    if (failNextSet) {
+      const e = failNextSet;
+      failNextSet = null;
+      throw e;
+    }
+    const error = validate(next);
+    if (error) throw error;
     settings = structuredClone(next);
     return settings;
   },
