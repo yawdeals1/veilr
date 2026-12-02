@@ -34,7 +34,7 @@ Coordinator board for **Track B** only. Track B and Track A run in parallel and 
 - [x] **B2** LLM core (10 issues)
 - [x] **B3** OpenCode Go and cloud STT (10 issues)
 - [x] **B4** Context builder, personal context and Assistant (9 issues)
-- [ ] **B5** Sessions, recovery and notes (6 issues)
+- [x] **B5** Sessions, recovery and notes (6 issues)
 - [ ] **B6** Settings, Library and Onboarding windows (9 issues)
 
 Total: 6 milestones, 49 issues.
@@ -220,22 +220,22 @@ Total: 6 milestones, 49 issues.
 | [#83](https://github.com/yawdeals1/veilr/issues/83) | **B5-05** Session list, search, rename, delete, export | S | SES-005, SES-007, F-MM-05, F-MM-06 |
 | [#84](https://github.com/yawdeals1/veilr/issues/84) | **B5-06** Retention and delete all data | S | SES-008, SES-009, F-MM-07 |
 
-- [ ] **B5-01 SessionService: lifecycle and heartbeat**
+- [x] **B5-01 SessionService: lifecycle and heartbeat**
   - What: Start/end/active, statuses, heartbeat every 10 s, default title `Session dd Mon yyyy HH:mm`.
   - Done when: Lifecycle tests; heartbeat updates in DB.
-- [ ] **B5-02 Crash recovery**
+- [x] **B5-02 Crash recovery**
   - What: Sessions still `active` on launch are interrupted. `pending_recovery` and `resolve_recovery` (Resume / End and generate notes / Keep as is).
   - Done when: Integration test kills a child process mid-write and recovers with ≤5 s loss.
-- [ ] **B5-03 Rolling summaries for long sessions**
+- [x] **B5-03 Rolling summaries for long sessions**
   - What: Summarise every 10 minutes with the Fast tier in the background; Recap/Notes combine summaries + latest raw transcript.
   - Done when: Test with a 60-minute fixture stays within budget.
-- [ ] **B5-04 End-of-session notes**
+- [x] **B5-04 End-of-session notes**
   - What: Generate notes with the Smart tier in the background, emit `notes://ready`, allow regenerate on failure, propose a title.
   - Done when: Session still ends when notes fail; regenerate works.
-- [ ] **B5-05 Session list, search, rename, delete, export**
+- [x] **B5-05 Session list, search, rename, delete, export**
   - What: FTS search, get, rename, delete; Markdown and plain text export.
   - Done when: Export output matches a snapshot.
-- [ ] **B5-06 Retention and delete all data**
+- [x] **B5-06 Retention and delete all data**
   - What: Delete sessions older than N days at startup; 'delete all data' removes DB, logs, optional models and all Veilr keys.
   - Done when: Tests confirm everything is removed.
 

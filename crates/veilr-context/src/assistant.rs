@@ -61,6 +61,7 @@ use crate::builder::{
 use crate::personal::{personal_context_on, PersonalSource};
 use crate::prompts::PromptVars;
 use crate::relevance::query_terms;
+use crate::summaries::{plan, RollingSummaries};
 use crate::tokens;
 use crate::transcript::TranscriptStore;
 
@@ -212,7 +213,7 @@ fn vision_error(settings: &Settings, tier: Tier) -> UserError {
 }
 
 /// Display name of the provider a tier uses, for error messages.
-fn provider_name(settings: &Settings, tc: &TierConfig) -> String {
+pub(crate) fn provider_name(settings: &Settings, tc: &TierConfig) -> String {
     let id = tc.provider.clone().unwrap_or_default();
     settings
         .providers
@@ -301,6 +302,7 @@ struct Inner {
     transcript: Arc<TranscriptStore>,
     personal: Option<Arc<dyn PersonalSource>>,
     recorder: Option<Arc<dyn ExchangeRecorder>>,
+    summaries: Option<Arc<RollingSummaries>>,
     state: Mutex<State>,
 }
 
@@ -324,6 +326,10 @@ pub struct AssistantParts {
     pub personal: Option<Arc<dyn PersonalSource>>,
     /// Where exchanges are stored; `None` stores nothing.
     pub recorder: Option<Arc<dyn ExchangeRecorder>>,
+    /// Rolling summaries of the active session, for Recap on long sessions (CTX-004);
+    /// share the session service's ([`crate::VeilrSessionService::summaries`]). `None`
+    /// always sends the raw transcript.
+    pub summaries: Option<Arc<RollingSummaries>>,
 }
 
 impl VeilrAssistant {
@@ -336,6 +342,7 @@ impl VeilrAssistant {
             transcript,
             personal,
             recorder,
+            summaries,
         } = parts;
         Self {
             inner: Arc::new(Inner {
@@ -345,6 +352,7 @@ impl VeilrAssistant {
                 transcript,
                 personal,
                 recorder,
+                summaries,
                 state: Mutex::new(State::default()),
             }),
         }
@@ -451,10 +459,29 @@ impl Inner {
 
         // Transcript window (CTX-002).
         let budget = budget_tokens(*tier, &settings.context);
+        let mut summaries = Vec::new();
         let read = include_transcript.then(|| {
             let window = default_window(*mode, &settings.context)
                 .unwrap_or_else(|| fallback_window(&settings.context));
-            self.transcript.read(window, Some(budget))
+            let read = self.transcript.read(window, Some(budget));
+            // CTX-004: a long session's Recap or Notes sends the rolling summaries plus
+            // the raw transcript after them.
+            let parts = match (&self.summaries, session, mode) {
+                (Some(rs), Some(s), Mode::Recap | Mode::Notes) => rs.parts(*s),
+                _ => Vec::new(),
+            };
+            let raw_tokens = if read.truncated {
+                usize::MAX
+            } else {
+                read.tokens
+            };
+            let p = plan(&parts, raw_tokens, true, budget);
+            if p.summaries.is_empty() {
+                read
+            } else {
+                summaries = p.summaries;
+                self.transcript.read_from(p.raw_from_ms, Some(budget))
+            }
         });
 
         // B4-08: Say with nothing from "Them" says so instead of guessing (MOD-001).
@@ -508,6 +535,7 @@ impl Inner {
         if let Some(r) = &read {
             input.transcript = Some(r.lines());
             input.transcript_truncated = r.truncated;
+            input.summaries = summaries;
         }
         input.personal = personal;
         input.images = images.clone();

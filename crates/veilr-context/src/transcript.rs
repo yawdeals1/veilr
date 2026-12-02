@@ -224,6 +224,63 @@ impl TranscriptStore {
         self.lock().entries.iter().map(|e| e.seg.clone()).collect()
     }
 
+    /// Replaces the store's content with `segments` of `session` (resuming a session
+    /// after a crash, SES-003). The memory limits apply as for inserts.
+    pub fn load(&self, session: SessionId, segments: Vec<Segment>) {
+        self.reset(Some(session));
+        for s in segments.into_iter().filter(|s| s.session_id == session) {
+            self.insert(s);
+        }
+    }
+
+    /// Non-echo segments that start in `from_ms..to_ms`, in time order (for rolling
+    /// summaries, CTX-004).
+    pub fn range(&self, from_ms: u64, to_ms: u64) -> Vec<Segment> {
+        self.lock()
+            .entries
+            .iter()
+            .filter(|e| !e.seg.is_echo && e.seg.t_start_ms >= from_ms && e.seg.t_start_ms < to_ms)
+            .map(|e| e.seg.clone())
+            .collect()
+    }
+
+    /// Non-echo segments that start at or after `from_ms`, keeping at most `token_cap`
+    /// tokens (the newest lines win). `truncated` is set when the cap cut lines, or when
+    /// segments after `from_ms` are no longer in memory. Recap and Notes use this for
+    /// the raw transcript after the last rolling summary (CTX-004).
+    pub fn read_from(&self, from_ms: u64, token_cap: Option<usize>) -> WindowRead {
+        let g = self.lock();
+        let oldest = g.entries.front().map_or(0, |e| e.seg.t_start_ms);
+        let mut truncated = g.evicted && from_ms < oldest;
+        let mut used = 0;
+        let mut out = Vec::new();
+        let mut line_tokens = Vec::new();
+        for e in g
+            .entries
+            .iter()
+            .rev()
+            .filter(|e| !e.seg.is_echo && e.seg.t_start_ms >= from_ms)
+        {
+            if let Some(cap) = token_cap {
+                if used + e.tokens > cap {
+                    truncated = true;
+                    break;
+                }
+            }
+            used += e.tokens;
+            out.push(e.seg.clone());
+            line_tokens.push(e.tokens);
+        }
+        out.reverse();
+        line_tokens.reverse();
+        WindowRead {
+            segments: out,
+            line_tokens,
+            truncated,
+            tokens: used,
+        }
+    }
+
     /// Reads a window, measured back from the newest segment, keeping at most
     /// `token_cap` tokens (the newest lines win).
     pub fn read(&self, window: TranscriptWindow, token_cap: Option<usize>) -> WindowRead {
@@ -619,6 +676,35 @@ mod tests {
                 .read(TranscriptWindow::LastSegments(6), None)
                 .truncated
         );
+    }
+
+    #[test]
+    fn range_read_from_and_load() {
+        let s = SessionId::new();
+        let store = TranscriptStore::new();
+        for t in 0..10 {
+            store.insert(seg(s, Channel::Them, t * 10, &format!("s{t}")));
+        }
+        let texts_of = |v: Vec<Segment>| v.into_iter().map(|s| s.text).collect::<Vec<_>>();
+        assert_eq!(texts_of(store.range(20_000, 50_000)), ["s2", "s3", "s4"]);
+        let r = store.read_from(70_000, None);
+        assert_eq!(texts(&r), ["s7", "s8", "s9"]);
+        assert!(!r.truncated);
+        let one = r.line_tokens[2];
+        let capped = store.read_from(70_000, Some(one));
+        assert_eq!(texts(&capped), ["s9"]);
+        assert!(capped.truncated);
+
+        let other = SessionId::new();
+        store.load(
+            other,
+            vec![
+                seg(other, Channel::You, 5, "back"),
+                seg(s, Channel::You, 6, "x"),
+            ],
+        );
+        assert_eq!(store.session(), Some(other));
+        assert_eq!(texts(&store.read(TranscriptWindow::Full, None)), ["back"]);
     }
 
     #[test]
