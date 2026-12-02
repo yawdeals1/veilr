@@ -1,11 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button, cn } from "@/components/ui";
 import { asUserError, ipc } from "@/lib/ipc";
+import type { SessionSummary } from "@/lib/bindings/SessionSummary";
 import { Audio } from "../settings/sections/Audio";
 import { Models } from "../settings/sections/Models";
 import { Providers } from "../settings/sections/Providers";
 import { Transcription } from "../settings/sections/Transcription";
 import { SettingsContext, useSettingsStore, type SaveStatus } from "../settings/store";
+import { RecoveryPrompt } from "./recovery/RecoveryPrompt";
 import { CaptureTest, Done, HotkeyOverview, Welcome } from "./steps";
 
 /** Wizard step ids, in order (ONB-001). */
@@ -28,8 +30,26 @@ function SaveLine({ status }: { status: SaveStatus }) {
   );
 }
 
-/** Onboarding window: the first-run wizard (ONB-001, ONB-002, F-ON-01, F-ON-02). */
+/**
+ * Onboarding window. Shows the crash-recovery prompt first when a session was interrupted
+ * (SES-003), then the first-run wizard (ONB-001, ONB-002, F-ON-01, F-ON-02).
+ */
 export function App() {
+  const [pending, setPending] = useState<SessionSummary[] | null>(null);
+
+  useEffect(() => {
+    // If the check fails, go straight to the wizard: recovery is offered again next launch.
+    ipc.sessionPendingRecovery().then(setPending, () => setPending([]));
+  }, []);
+
+  if (pending === null) return <p className="p-8 text-sm text-fg-muted">Loading…</p>;
+  if (pending.length > 0) {
+    return (
+      <main className="mx-auto flex max-w-xl flex-col gap-4 p-8">
+        <RecoveryPrompt session={pending[0]!} onResolved={() => setPending(pending.slice(1))} />
+      </main>
+    );
+  }
   return <Wizard />;
 }
 
