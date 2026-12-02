@@ -231,7 +231,7 @@ Total: 5 milestones, 44 issues.
 - [x] **A5-01 NSIS installer and size check**
   - What: Installer config, WebView2 bootstrapper, icons, app id `com.veilr.app`. CI fails if the installer is over 25 MB.
   - Done when: `pnpm tauri build` produces an installer under 25 MB.
-- [ ] **A5-02 Release workflow**
+- [x] **A5-02 Release workflow**
   - What: `release.yml`: on `v*` tag, build the installer, generate SHA-256 files and publish to GitHub Releases.
   - Done when: A test tag publishes a draft release with installer and checksums.
 - [x] **A5-03 Logging and panic hook**
