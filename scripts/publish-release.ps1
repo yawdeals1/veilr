@@ -14,6 +14,9 @@ param(
 $ErrorActionPreference = "Stop"
 
 function Test-Release([string]$Repo) {
+    # Windows PowerShell 5.1 turns a native command's stderr into an error record; with
+    # "Stop" that would end the script on gh's expected "release not found".
+    $ErrorActionPreference = "Continue"
     gh release view $Tag --repo $Repo --json tagName 2>$null | Out-Null
     return $LASTEXITCODE -eq 0
 }
