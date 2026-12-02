@@ -67,6 +67,11 @@ export interface Commands {
   session_export: { args: { id: SessionId; opts: ExportOpts }; result: string };
   session_pending_recovery: { args: Record<string, never>; result: SessionSummary[] };
   session_resolve_recovery: { args: { id: SessionId; choice: RecoveryChoice }; result: null };
+  /**
+   * Writes an ended session's notes again in the background (SES-004,
+   * `SessionService::regenerate_notes`). `notes://ready` follows when they are stored.
+   */
+  session_regenerate_notes: { args: { id: SessionId }; result: null };
 
   listening_get: { args: Record<string, never>; result: ListeningState };
   listening_set: { args: { mic: boolean; system: boolean }; result: ListeningState };
@@ -170,6 +175,7 @@ export const ipc = {
   sessionPendingRecovery: () => call("session_pending_recovery", none),
   sessionResolveRecovery: (id: SessionId, choice: RecoveryChoice) =>
     call("session_resolve_recovery", { id, choice }),
+  sessionRegenerateNotes: (id: SessionId) => call("session_regenerate_notes", { id }),
 
   listeningGet: () => call("listening_get", none),
   listeningSet: (mic: boolean, system: boolean) => call("listening_set", { mic, system }),
