@@ -1,0 +1,23 @@
+THIRD-PARTY SOFTWARE NOTICES
+
+Veilr is licensed under the MIT License (see LICENSE). It includes the third-party
+software listed below, under the licenses shown. This file is generated; do not edit it
+by hand. Rust crates come from cargo-about (`pnpm notices`); JavaScript packages follow
+at the end.
+
+================================================================================
+RUST CRATES
+================================================================================
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{{name}}} ({{{id}}})
+
+Used by:
+{{#each used_by}}
+  - {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

@@ -80,13 +80,17 @@ const PANIC_FLUSH_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// Dev flag that starts with the mocks instead of the real services (debug builds).
 pub const MOCK_ARG: &str = "--mock";
+/// Env var with the same effect as [`MOCK_ARG`] (`VEILR_MOCK=1`), handy with `pnpm tauri dev`.
+pub const MOCK_ENV: &str = "VEILR_MOCK";
 
 /// Whether to start with the mocks: in a `perf` run, or in a debug build started with
-/// `--mock` or `VEILR_E2E=1`. Shipped builds always use the real services.
+/// `--mock`, `VEILR_MOCK=1` or `VEILR_E2E=1`. Shipped builds always use the real services.
 pub fn use_mocks() -> bool {
     perf::enabled()
         || (cfg!(debug_assertions)
-            && (e2e_env() || std::env::args().skip(1).any(|a| a == MOCK_ARG)))
+            && (e2e_env()
+                || std::env::var(MOCK_ENV).is_ok_and(|v| v == "1")
+                || std::env::args().skip(1).any(|a| a == MOCK_ARG)))
 }
 
 fn e2e_env() -> bool {
