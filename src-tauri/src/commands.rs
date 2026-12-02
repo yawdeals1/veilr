@@ -223,6 +223,8 @@ pub fn ai_cancel(state: State<'_, AppState>, request_id: RequestId) {
 #[tauri::command]
 pub fn ai_attach(panel: State<'_, PanelChannel>, on_event: Channel<ResponseEvent>) {
     panel.attach(on_event);
+    // The overlay attaches once it has mounted: the cold-start mark (PER-001).
+    crate::perf::overlay_ready();
 }
 
 // ---------------------------------------------------------------------------------------------
