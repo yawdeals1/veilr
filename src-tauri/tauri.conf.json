@@ -18,6 +18,22 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "Veilr contributors",
+    "copyright": "Copyright (c) 2026 Caleb Mensah and Veilr contributors",
+    "category": "Productivity",
+    "shortDescription": "Free, open-source AI copilot overlay for Windows",
+    "longDescription": "Veilr is a free, MIT-licensed Windows desktop AI copilot. It transcribes your microphone and system audio, reads the screen on demand and streams AI suggestions. No accounts, no backend, no telemetry: bring your own keys.",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "compression": "lzma",
+        "displayLanguageSelector": false
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

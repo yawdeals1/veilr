@@ -10,8 +10,8 @@ use veilr_contract::mock::{
 };
 use veilr_contract::{
     AiRunRequest, Assistant, CaptureOpts, Mode, PersonalService, ProviderService, RequestId,
-    ResponseSink, ScreenSource, SecretsService, SessionService, SettingsService, TranscriptSink,
-    UserError,
+    ResponseSink, ScreenSource, SecretsService, SessionService, Settings, SettingsService,
+    TranscriptSink, UserError,
 };
 use veilr_screen::{OverlayLocator, ScreenCapturer};
 
@@ -53,7 +53,7 @@ impl AppState {
                 screen: screen.clone(),
             }),
             sessions: Arc::new(MockSessionService::new()),
-            settings: Arc::new(MockSettingsService::default()),
+            settings: Arc::new(MockSettingsService::new(initial_mock_settings())),
             secrets: Arc::new(MockSecretsService::default()),
             providers: Arc::new(MockProviderService::default()),
             personal: Arc::new(MockPersonalService::default()),
@@ -62,6 +62,25 @@ impl AppState {
             transcript: RecordingTranscriptSink::new(),
         }
     }
+}
+
+/// Env var that seeds the mock settings for the E2E suite (A5-04).
+pub const E2E_ENV: &str = "VEILR_E2E";
+
+/// Settings the mock service starts with. Defaults, except in a debug build started with
+/// `VEILR_E2E=1`: then both tiers point at a mock provider, so AI hotkeys stream the mock
+/// answer instead of showing the setup prompt (HKY-004). Release builds ignore the
+/// variable. Goes away at the join with the mocks.
+pub fn initial_mock_settings() -> Settings {
+    let mut settings = Settings::default();
+    if cfg!(debug_assertions) && std::env::var(E2E_ENV).is_ok_and(|v| v == "1") {
+        for tier in [&mut settings.tiers.fast, &mut settings.tiers.smart] {
+            tier.provider = Some("mock".into());
+            tier.model = "mock-model".into();
+        }
+        settings.onboarding_complete = true;
+    }
+    settings
 }
 
 /// Whether a request carries screenshots: `include_screen` if set, otherwise Assist and
