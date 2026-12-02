@@ -66,6 +66,7 @@ pub fn run() {
             commands::session_export,
             commands::session_pending_recovery,
             commands::session_resolve_recovery,
+            commands::session_regenerate_notes,
             commands::listening_get,
             commands::listening_set,
             commands::ai_run,
