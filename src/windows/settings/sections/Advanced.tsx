@@ -3,11 +3,12 @@ import type { ContextSettings } from "@/lib/bindings/ContextSettings";
 import type { TimeoutSettings } from "@/lib/bindings/TimeoutSettings";
 import { Group, NumberField, Row, Section } from "../fields";
 import { useSettings } from "../store";
+import { Transfer } from "./Transfer";
 
 /** Thread count shown when switching from automatic to a fixed number. */
 const DEFAULT_THREADS = 4;
 
-/** Advanced section: context windows, token budgets, timeouts and transcription threads. */
+/** Advanced section: context windows, token budgets, timeouts, transcription threads and backup. */
 export function Advanced() {
   const { settings, save } = useSettings();
   const c = settings.context;
@@ -120,6 +121,7 @@ export function Advanced() {
           />
         )}
       </Group>
+      <Transfer />
     </Section>
   );
 }
