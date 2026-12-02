@@ -221,8 +221,16 @@ pub fn ai_cancel(state: State<'_, AppState>, request_id: RequestId) {
 
 /// `ai_attach`: the overlay's channel for requests started by hotkeys (HKY-003).
 #[tauri::command]
-pub fn ai_attach(panel: State<'_, PanelChannel>, on_event: Channel<ResponseEvent>) {
+pub fn ai_attach(app: AppHandle, panel: State<'_, PanelChannel>, on_event: Channel<ResponseEvent>) {
     panel.attach(on_event);
+    use tauri::Manager;
+    // A start-up failure is shown once the panel can hear it (J-01).
+    let problem = app
+        .try_state::<crate::StartupProblem>()
+        .and_then(|p| p.0.lock().ok().and_then(|mut p| p.take()));
+    if let Some(e) = problem {
+        crate::ai::report(&app, e);
+    }
     // The overlay attaches once it has mounted: the cold-start mark (PER-001).
     crate::perf::overlay_ready();
 }
