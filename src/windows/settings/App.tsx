@@ -2,16 +2,18 @@ import { useState, type ReactNode } from "react";
 import { Tabs } from "@/components/ui";
 import type { SettingsSection } from "@/lib/bindings/SettingsSection";
 import { Section } from "./fields";
+import { Audio } from "./sections/Audio";
 import { Models } from "./sections/Models";
 import { Providers } from "./sections/Providers";
+import { Transcription } from "./sections/Transcription";
 import { SettingsContext, useSettingsStore, type SaveStatus } from "./store";
 
 /** Sidebar entries, in the order SET-004 lists them. */
 const SECTIONS: ReadonlyArray<{ value: SettingsSection; label: string; render: () => ReactNode }> = [
   { value: "providers", label: "Providers", render: () => <Providers /> },
   { value: "models", label: "Models", render: () => <Models /> },
-  { value: "transcription", label: "Transcription", render: () => <Pending title="Transcription" /> },
-  { value: "audio", label: "Audio devices", render: () => <Pending title="Audio devices" /> },
+  { value: "transcription", label: "Transcription", render: () => <Transcription /> },
+  { value: "audio", label: "Audio devices", render: () => <Audio /> },
   { value: "hotkeys", label: "Hotkeys", render: () => <Pending title="Hotkeys" /> },
   { value: "personal", label: "Personal context", render: () => <Pending title="Personal context" /> },
   { value: "privacy", label: "Sessions and privacy", render: () => <Pending title="Sessions and privacy" /> },
