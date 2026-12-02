@@ -2,6 +2,7 @@
  * Mock handlers for sessions, providers, secrets, settings, personal context and data wipe.
  * **Owner: Track B.**
  */
+import type { ModelInfo } from "../bindings/ModelInfo";
 import type { PersonalDoc } from "../bindings/PersonalDoc";
 import type { ProviderInfo } from "../bindings/ProviderInfo";
 import type { SessionSummary } from "../bindings/SessionSummary";
@@ -65,7 +66,7 @@ export const defaultSettings: Settings = {
   onboardingComplete: false,
 };
 
-let settings: Settings = structuredClone(defaultSettings);
+let settings: Settings;
 const seedSessions = (): SessionSummary[] => [
   {
     id: "0193a1b2-0000-7000-8000-000000000001",
@@ -80,9 +81,11 @@ const seedSessions = (): SessionSummary[] => [
   },
 ];
 let sessions = seedSessions();
-const seedProviders = (): ProviderInfo[] => [
-  {
-    config: {
+/** The mock starts with OpenCode Go added (no key yet), so Settings has something to show. */
+const seedSettings = (): Settings => ({
+  ...structuredClone(defaultSettings),
+  providers: [
+    {
       id: "opencode_go",
       kind: "opencode_go",
       name: "OpenCode Go",
@@ -90,18 +93,52 @@ const seedProviders = (): ProviderInfo[] => [
       requiresKey: true,
       allowInsecureHttp: false,
     },
-    hasKey: false,
-  },
+  ],
+});
+/** Provider ids with a stored key. The mock never keeps key values. */
+let keys = new Set<string>();
+
+/** Base URLs the backend fills in for OpenAI-compatible presets (`docs/providers.md`). */
+const PRESET_URLS: Record<string, string> = {
+  groq: "https://api.groq.com/openai/v1",
+  deepseek: "https://api.deepseek.com/v1",
+  cerebras: "https://api.cerebras.ai/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+  ollama: "http://localhost:11434/v1",
+  lmstudio: "http://localhost:1234/v1",
+};
+
+const GO_MODELS: ModelInfo[] = [
+  { id: "glm-4.6", name: "GLM 4.6", vision: false, contextTokens: 200000, free: false },
+  { id: "kimi-k2", name: "Kimi K2", vision: false, contextTokens: 256000, free: false },
+  { id: "big-pickle", name: "Big Pickle Free", vision: false, contextTokens: 128000, free: true },
 ];
-let providers = seedProviders();
+const OTHER_MODELS: ModelInfo[] = [
+  { id: "mock-fast", name: "Mock Fast", vision: false, contextTokens: 32000, free: false },
+  { id: "mock-smart", name: "Mock Smart", vision: true, contextTokens: 200000, free: false },
+];
+
+const providerInfo = (): ProviderInfo[] =>
+  settings.providers.map((config) => ({ config, hasKey: keys.has(config.id) }));
+
+function isLocal(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+settings = seedSettings();
 let docs: PersonalDoc[] = [];
 let failNextSet: UserError | null = null;
 
 /** Test hook: puts the mock back in its initial state. */
 export function resetMockData(): void {
-  settings = structuredClone(defaultSettings);
+  settings = seedSettings();
   sessions = seedSessions();
-  providers = seedProviders();
+  keys = new Set();
   docs = [];
   failNextSet = null;
 }
@@ -220,25 +257,70 @@ export const dataHandlers: Handlers = {
   session_pending_recovery: () => [],
   session_resolve_recovery: () => null,
 
-  providers_list: () => providers,
+  providers_list: () => providerInfo(),
   provider_save: ({ config }) => {
-    const existing = providers.find((p) => p.config.id === config.id);
-    const info: ProviderInfo = { config, hasKey: existing?.hasKey ?? false };
-    providers = [...providers.filter((p) => p.config.id !== config.id), info];
-    return info;
+    let next = { ...config };
+    if (next.kind === "openai_compat" && !next.baseUrl?.trim()) {
+      next.baseUrl = PRESET_URLS[next.id.replace(/^openai_compat:/, "")] ?? null;
+    }
+    if ((next.kind === "openai_compat" || next.kind === "azure") && !next.baseUrl?.trim()) {
+      throw invalid(`Add a base URL for "${next.name || next.id}" before saving.`);
+    }
+    if (next.baseUrl && !isLocal(next.baseUrl) && !next.allowInsecureHttp) {
+      throw invalid(
+        "Plain HTTP is only allowed for this computer (localhost). Use https://, or confirm that you trust this network.",
+      );
+    }
+    next = structuredClone(next);
+    const others = settings.providers.filter((p) => p.id !== next.id);
+    const at = settings.providers.findIndex((p) => p.id === next.id);
+    settings = {
+      ...settings,
+      providers: at < 0 ? [...others, next] : settings.providers.map((p) => (p.id === next.id ? next : p)),
+    };
+    return { config: next, hasKey: keys.has(next.id) };
   },
-  provider_test: ({ providerId }) =>
-    providers.some((p) => p.config.id === providerId)
-      ? { ok: true, latencyMs: 180, error: null }
-      : {
-          ok: false,
-          latencyMs: null,
-          error: { code: "not_configured", message: "That provider isn't set up yet.", action: null },
+  provider_test: ({ providerId }) => {
+    const p = settings.providers.find((x) => x.id === providerId);
+    if (!p) {
+      return {
+        ok: false,
+        latencyMs: null,
+        error: { code: "not_configured", message: "That provider isn't set up yet.", action: null },
+      };
+    }
+    if (p.requiresKey && !keys.has(p.id)) {
+      return {
+        ok: false,
+        latencyMs: 95,
+        error: {
+          code: "invalid_key",
+          message: `${p.name} rejected the API key. Check it in Settings and paste it again.`,
+          action: null,
         },
-  provider_models: () => [
-    { id: "mock-fast", name: "Mock Fast", vision: false, contextTokens: 32000, free: false },
-    { id: "mock-smart", name: "Mock Smart", vision: true, contextTokens: 200000, free: false },
-  ],
+      };
+    }
+    return { ok: true, latencyMs: 180, error: null };
+  },
+  provider_models: ({ providerId, refresh }) => {
+    const p = settings.providers.find((x) => x.id === providerId);
+    if (!p) throw { code: "not_configured", message: "That provider isn't set up yet.", action: null };
+    if (p.kind === "azure") {
+      throw {
+        code: "not_configured",
+        message: "Azure deployments can't be listed. Type the deployment name instead.",
+        action: null,
+      };
+    }
+    // Like the real Go adapter, the list carries the user's vision marks (OCG-009).
+    const base =
+      p.kind === "opencode_go"
+        ? GO_MODELS.map((m) => ({ ...m, vision: settings.opencodeGo.visionModels.includes(m.id) }))
+        : OTHER_MODELS;
+    return refresh
+      ? [...base, { id: "mock-latest", name: "Mock Latest", vision: false, contextTokens: null, free: false }]
+      : base;
+  },
   opencode_go_usage: () => ({
     fiveHour: { used: 12, limit: 100, resetsAt: null },
     weekly: { used: 40, limit: 500, resetsAt: null },
@@ -247,11 +329,11 @@ export const dataHandlers: Handlers = {
 
   // The mock never keeps key values, only whether one was set.
   secret_set: ({ providerId }) => {
-    providers = providers.map((p) => (p.config.id === providerId ? { ...p, hasKey: true } : p));
+    keys.add(providerId);
     return null;
   },
   secret_delete: ({ providerId }) => {
-    providers = providers.map((p) => (p.config.id === providerId ? { ...p, hasKey: false } : p));
+    keys.delete(providerId);
     return null;
   },
 
@@ -295,6 +377,7 @@ export const dataHandlers: Handlers = {
   data_wipe: () => {
     sessions = [];
     docs = [];
+    keys = new Set();
     settings = structuredClone(defaultSettings);
     return null;
   },
