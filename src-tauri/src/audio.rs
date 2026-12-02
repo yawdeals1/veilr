@@ -105,7 +105,10 @@ async fn follow(
             Some(id) if session_changed || stt_changed => {
                 let t0_ms = match running {
                     Some((rid, t0)) if rid == id => t0,
-                    _ => engine.now_ms(),
+                    _ => {
+                        crate::perf::session_started();
+                        engine.now_ms()
+                    }
                 };
                 // Start transcription before capture so the first frames aren't lost.
                 pipeline.start(SessionStt {

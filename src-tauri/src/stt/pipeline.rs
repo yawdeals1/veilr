@@ -491,6 +491,7 @@ impl Driver {
                 t_end_ms,
             } => {
                 let id = self.current.take().unwrap_or_default();
+                crate::perf::final_segment(channel, self.engine_id, t_end_ms, text.len());
                 let segment = Segment {
                     id,
                     session_id: self.session_id,
