@@ -308,6 +308,7 @@ pub async fn run(
         transcript,
         personal,
         recorder: None,
+        summaries: None,
     });
 
     let req = AiRunRequest {

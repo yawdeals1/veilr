@@ -17,7 +17,10 @@ async-trait.workspace = true
 futures-util = { version = "0.3.32", default-features = false, features = ["std"] }
 pdf-extract = "0.12.1"
 quick-xml = "0.42.0"
+# Same versions as veilr-store, for the session service's queries and timestamps.
+rusqlite = { version = "0.43", features = ["bundled"] }
 thiserror.workspace = true
+time = "0.3.45"
 tiktoken-rs = "0.12.1"
 tokio = { workspace = true, features = ["rt", "macros", "time"] }
 tokio-util.workspace = true
@@ -27,11 +30,12 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2
 
 [dev-dependencies]
 insta = "1.49.0"
-rusqlite = { version = "0.43", features = ["bundled"] }
 serde_json.workspace = true
 tempfile = "3.27.0"
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 veilr-contract = { workspace = true, features = ["mock"] }
+# Only to check that "delete all data" knows every cloud STT key id.
+veilr-stt-cloud = { path = "../veilr-stt-cloud" }
 
 [lints]
 workspace = true
