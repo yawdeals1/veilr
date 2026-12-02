@@ -13,6 +13,7 @@
     "allow-session-active",
     "allow-session-pending-recovery",
     "allow-session-resolve-recovery",
+    "allow-session-regenerate-notes",
     "allow-settings-get",
     "allow-window-open"
   ]

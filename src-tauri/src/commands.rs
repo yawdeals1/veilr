@@ -152,6 +152,16 @@ pub async fn session_resolve_recovery(
     Ok(())
 }
 
+/// `session_regenerate_notes`: writes an ended session's notes again in the background
+/// (SES-004). The session service emits `notes://ready` when they are stored.
+#[tauri::command]
+pub async fn session_regenerate_notes(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> Result<(), UserError> {
+    state.sessions.regenerate_notes(id).await
+}
+
 // ---------------------------------------------------------------------------------------------
 // Listening and audio
 // ---------------------------------------------------------------------------------------------
