@@ -9,6 +9,7 @@
 // installed WebView2 (fetch-msedgedriver.ps1). Close any running Veilr first: the app is
 // single-instance. The suite presses real global hotkeys, so don't type while it runs.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const here = import.meta.dirname;
@@ -51,7 +52,13 @@ function msedgedriver(): string {
     true,
   );
   const lines = out.trim().split(/\r?\n/);
-  return lines[lines.length - 1].trim();
+  const exe = lines[lines.length - 1].trim();
+  // tauri-driver can't pass extra flags to the native driver, so wrap it to get a
+  // verbose log (target/e2e/msedgedriver.log) for diagnosing session failures.
+  const dir = resolve(root, "target/e2e");
+  const wrapper = resolve(dir, "msedgedriver-verbose.cmd");
+  writeFileSync(wrapper, `@"${exe}" --verbose --log-path="${resolve(dir, "msedgedriver.log")}" %*\r\n`);
+  return wrapper;
 }
 
 export const config: WebdriverIO.Config = {
@@ -75,7 +82,13 @@ export const config: WebdriverIO.Config = {
   onPrepare() {
     if (process.env.VEILR_E2E_SKIP_BUILD !== "1") {
       // Debug build so VEILR_E2E is honoured; no bundle, frontend embedded.
-      run("pnpm", ["tauri", "build", "--debug", "--no-bundle"]);
+      try {
+        run("pnpm", ["tauri", "build", "--debug", "--no-bundle"]);
+      } catch (e) {
+        // wdio logs hook errors and carries on, which would test a stale binary.
+        console.error(e);
+        process.exit(1);
+      }
     }
   },
 

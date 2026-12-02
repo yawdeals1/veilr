@@ -131,7 +131,40 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: E2E suite
-        run: pnpm e2e
+        shell: pwsh
+        run: |
+          # Snapshot the app, driver and WebView2 processes while the suite runs, so a
+          # failed session shows which browser flags and user data folder were used.
+          New-Item -ItemType Directory -Force target/e2e | Out-Null
+          $procs = Join-Path $PWD target/e2e/processes.log
+          $job = Start-Job -ArgumentList $procs {
+            param($out)
+            while ($true) {
+              Get-CimInstance Win32_Process -Filter "Name='veilr.exe' or Name='msedgedriver.exe' or Name='msedgewebview2.exe' or Name='tauri-driver.exe'" |
+                ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)" } |
+                Add-Content $out
+              Start-Sleep -Seconds 2
+            }
+          }
+          pnpm e2e
+          $code = $LASTEXITCODE
+          Stop-Job $job
+          if ($code -ne 0 -and (Test-Path $procs)) {
+            Write-Host "::group::Processes seen during the run"
+            Get-Content $procs | Sort-Object -Unique
+            Write-Host "::endgroup::"
+          }
+          exit $code
+
+      - name: Upload E2E diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-diagnostics
+          path: |
+            target/e2e/*.log
+            ~/AppData/Local/com.veilr.app/logs/
+          if-no-files-found: ignore
 
   publish:
     name: Draft GitHub Release
