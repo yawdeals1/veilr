@@ -84,7 +84,7 @@ pub fn initial_mock_settings() -> Settings {
         }
         settings.onboarding_complete = true;
     }
-    if perf::enabled() {
+    if perf::enabled() && !perf::local_stt() {
         settings.stt.engine = SttEngineId::Deepgram;
     }
     settings

@@ -6,7 +6,9 @@
 //! - every mark below is logged on the `veilr::perf` tracing target and appended as one
 //!   JSON line to the file named by `VEILR_PERF_OUT`, which the harness reads back;
 //! - the mock settings are seeded like the E2E suite's (a mock provider on both tiers, a
-//!   cloud STT engine so no whisper model loads, PER-006 and PER-007);
+//!   cloud STT engine so no whisper model loads, PER-006 and PER-007). With
+//!   `VEILR_PERF_STT=local` the default local whisper engine is kept instead (PER-005, the
+//!   local half of PER-007, the A3 soak run);
 //! - the assistant streams a long answer of [`LONG_ANSWER_TOKENS`] tokens, for PER-009.
 //!
 //! Shipped builds don't have the feature, so every function here is a no-op for them.
@@ -18,6 +20,7 @@
 //! | `PER-001` | Cold start | Process creation to the overlay UI attaching its channel (`ai_attach`). |
 //! | `hotkey` | PER-002 | Wall-clock time (ms since the Unix epoch) the Core saw a hotkey; the harness pairs it with the paint it observes in the page. |
 //! | `PER-008` | Screenshot | Capture plus encode of one screenshot, as the assistant gets it. |
+//! | `PER-005` | Final segment | End of an utterance (its `t_end_ms`) to the final segment leaving the pipeline, with the channel and the engine. |
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -28,7 +31,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use veilr_contract::{
-    AiRunRequest, Assistant, HotkeyAction, RequestId, ResponseEvent, ResponseSink, Tier, UserError,
+    AiRunRequest, Assistant, Channel, HotkeyAction, RequestId, ResponseEvent, ResponseSink,
+    SttEngineId, Tier, UserError,
 };
 
 /// Env var that turns the marks on (with the `perf` feature).
@@ -43,6 +47,8 @@ pub const LONG_ANSWER_TOKENS: usize = 2_000;
 static LAUNCH: OnceLock<Instant> = OnceLock::new();
 /// The cold-start mark is taken once per process.
 static READY_MARKED: AtomicBool = AtomicBool::new(false);
+/// When the running session started, on the same footing as segment times (STT-007).
+static SESSION_T0: Mutex<Option<Instant>> = Mutex::new(None);
 /// The open marks file, if any.
 static OUT: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
 
@@ -50,6 +56,45 @@ static OUT: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
 pub fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| cfg!(feature = "perf") && std::env::var(PERF_ENV).is_ok_and(|v| v == "1"))
+}
+
+/// Env var that keeps local whisper in perf mode (`local`).
+pub const PERF_STT_ENV: &str = "VEILR_PERF_STT";
+
+/// Whether perf mode keeps the local whisper engine instead of the cloud mock.
+pub fn local_stt() -> bool {
+    std::env::var(PERF_STT_ENV).is_ok_and(|v| v == "local")
+}
+
+/// A new session's audio clock starts now (segment times count from here).
+pub fn session_started() {
+    if !enabled() {
+        return;
+    }
+    if let Ok(mut t0) = SESSION_T0.lock() {
+        *t0 = Some(Instant::now());
+    }
+}
+
+/// PER-005: a final segment for `channel` whose audio ended at `t_end_ms` (ms since the
+/// session started) leaves the pipeline now. `chars` is its length, never its text.
+pub fn final_segment(channel: Channel, engine: SttEngineId, t_end_ms: u64, chars: usize) {
+    if !enabled() {
+        return;
+    }
+    let Some(t0) = SESSION_T0.lock().ok().and_then(|t| *t) else {
+        return;
+    };
+    let lag = t0.elapsed().saturating_sub(Duration::from_millis(t_end_ms));
+    mark(
+        "PER-005",
+        ms_f64(lag),
+        &[
+            ("channel", format!("{channel:?}").into()),
+            ("engine", format!("{engine:?}").into()),
+            ("chars", chars.into()),
+        ],
+    );
 }
 
 /// Call first thing in `run()`.

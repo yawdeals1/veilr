@@ -41,8 +41,33 @@ builds don't have it. Marks are written to `target/perf/marks.jsonl` (code:
 Not covered: PER-003 and PER-004 need live provider keys, PER-005 and the local-STT half of
 PER-007 need a whisper model. Measure those after the join with `veilr-dev` and real keys.
 
-## Results
+## Soak run (A3 exit)
 
+```powershell
+pnpm perf:soak                              # 30 minutes
+$env:VEILR_SOAK_MINUTES = "2"; pnpm perf:soak   # quick check
+```
+
+Same perf build, but local whisper (`base.en-q5`) stays on (`VEILR_PERF_STT=local`). The
+model comes from the fixture tests' download (`target/whisper-models`); run
+`cargo test -p veilr-stt-local --features whisper-fixture-tests --release` once first.
+`jfk.wav` loops through the **speakers**, so system audio ("Them") hears it through
+loopback and the microphone ("You") hears it from the room: speakers on, mic unmuted, no
+headphones. Writes `target/perf/soak.md` with per-minute finals per channel, memory and CPU,
+PER-005 from in-app marks (end of utterance to final segment) and the local half of PER-007.
+
+### 2 December 2026, 2-minute runs (same machine)
+
+| Build | Them finals/min | You finals | PER-005 Them p50 / p95 | CPU avg |
+|---|---|---|---|---|
+| Before the whisper changes | 11–12 | 18 | 4880 / 7248 ms (**fail**) | 71.8 % (**fail**) |
+| Finals first, smaller partial window | 8 | 0 (mic heard nothing; setup to be checked) | 2390 / 6176 ms | 39.1 % |
+
+Fixes in `veilr-stt-local`: a waiting final aborts a running partial and blocks new ones,
+and partials encode only their audio (at least about 10 s) instead of the full 30 s window.
+The 30-minute two-channel run is still to be done by a maintainer with a working mic.
+
+## Results
 Paste each run's `target/perf/report.md` table here, newest first. Don't overwrite old runs.
 
 ### 2 December 2026: i7-1255U laptop, 12 logical cores, 16 GB RAM, Windows 11 26H2 (26300), 1920×1080 at 60 Hz

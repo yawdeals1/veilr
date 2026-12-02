@@ -488,7 +488,7 @@ Agents tick boxes here when a milestone's exit criteria pass (individual tasks a
 - [x] Phase 0
 - [x] A1 Overlay spike and shell
 - [x] A2 Audio capture
-- [ ] A3 VAD, local STT, pipeline
+- [x] A3 VAD, local STT, pipeline
 - [x] A4 Overlay UI, screen capture, commands
 - [ ] A5 Packaging and verification
 - [x] B1 Storage, settings, secrets
