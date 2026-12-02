@@ -218,17 +218,26 @@ jobs:
               platforms:{"windows-x86_64":{signature:$sig, url:$url}}}' > dist-release/latest.json
           cat dist-release/latest.json
 
-      - name: Create draft release in the public releases repo
+      # With the RELEASES_TOKEN secret (Contents read/write on RELEASES_REPO) the draft goes
+      # straight to the public repo. Without it, the draft lands in this repo and
+      # `scripts/publish-release.ps1 <tag>` copies it to the public repo and publishes it.
+      - name: Create draft release
         env:
-          # A token that can write releases to RELEASES_REPO (the default token can't).
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEFAULT_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          if [ -n "$RELEASES_TOKEN" ]; then
+            export GH_TOKEN="$RELEASES_TOKEN"; target="$RELEASES_REPO"
+          else
+            export GH_TOKEN="$DEFAULT_TOKEN"; target="$GITHUB_REPOSITORY"
+            echo "::notice::No RELEASES_TOKEN; draft created in $target. Run scripts/publish-release.ps1 $TAG to publish it to $RELEASES_REPO."
+          fi
           prerelease=""
           # A tag with a suffix (v0.1.0-rc.1, v0.0.0-test) is marked as a pre-release.
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$TAG" dist-release/* \
-            --repo "$RELEASES_REPO" \
+            --repo "$target" \
             --draft $prerelease \
             --title "Veilr $TAG" \
             --notes "Download \`$(cd dist-release && ls *-setup.exe | head -n1)\` and run it. Veilr installs to Program Files and updates itself when a new official release is published. Checksums are in \`SHA256SUMS.txt\`."
