@@ -496,5 +496,5 @@ Agents tick boxes here when a milestone's exit criteria pass (individual tasks a
 - [x] B3 OpenCode Go and cloud STT
 - [x] B4 Context, personal context, Assistant
 - [x] B5 Sessions, recovery, notes
-- [ ] B6 Settings, Library, Onboarding windows
+- [x] B6 Settings, Library, Onboarding windows
 - [ ] J Join and v1.0.0

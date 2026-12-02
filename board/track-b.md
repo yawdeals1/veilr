@@ -273,12 +273,12 @@ Total: 6 milestones, 49 issues.
 - [x] **B6-06 Settings import/export (no keys)**
   - What: Export and import settings JSON excluding keys.
   - Done when: Exported file contains no key material.
-- [ ] **B6-07 Session library window**
+- [x] **B6-07 Session library window**
   - What: List, search, detail view (transcript, exchanges, notes), rename, delete, export, regenerate notes.
   - Done when: Vitest covers search and rename.
-- [ ] **B6-08 Onboarding wizard**
+- [x] **B6-08 Onboarding wizard**
   - What: Responsible-use notice (required), devices + level test, transcription choice + model download, provider key + tier setup + test, hotkey overview, capture test. All steps skippable except the notice; revisit from Settings.
   - Done when: Full wizard completes in the browser with mocks; notice cannot be skipped.
-- [ ] **B6-09 Crash recovery prompt**
+- [x] **B6-09 Crash recovery prompt**
   - What: Dialog offering Resume / End and generate notes / Keep as is. Component in `src/windows/onboarding/recovery/`.
   - Done when: Each choice calls `resolve_recovery` with the right value in the mock.
