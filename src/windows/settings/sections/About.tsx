@@ -1,5 +1,8 @@
 import pkgJson from "../../../../package.json?raw";
-import { Group, Section } from "../fields";
+import { useState } from "react";
+import { Button } from "@/components/ui";
+import { asUserError, ipc } from "@/lib/ipc";
+import { ErrorText, Group, Row, Section } from "../fields";
 
 const REPO = "https://github.com/yawdeals1/veilr";
 const VERSION = (JSON.parse(pkgJson) as { version?: string }).version ?? "unknown";
@@ -9,6 +12,32 @@ function Link({ href, children }: { href: string; children: string }) {
     <a className="text-accent underline" href={href} target="_blank" rel="noreferrer">
       {children}
     </a>
+  );
+}
+
+/** Reopens the onboarding wizard, so skipped steps can be done later (F-ON-02). */
+function SetupGuide() {
+  const [error, setError] = useState<string | null>(null);
+  const open = async () => {
+    setError(null);
+    try {
+      await ipc.windowOpen("onboarding");
+    } catch (e) {
+      setError(asUserError(e).message);
+    }
+  };
+  return (
+    <Group title="Setup guide">
+      <Row
+        label="Run setup again"
+        hint="Walk through audio, transcription, AI provider, hotkeys and the capture test again."
+      >
+        <Button size="sm" onClick={() => void open()}>
+          Open setup
+        </Button>
+      </Row>
+      {error && <ErrorText>Couldn't open the setup guide. {error}</ErrorText>}
+    </Group>
   );
 }
 
@@ -25,6 +54,7 @@ export function About() {
           account, no server, no telemetry: your keys, transcripts and notes stay on this computer.
         </p>
       </Group>
+      <SetupGuide />
       <Group title="Licenses">
         <ul className="list-disc pl-5 text-sm text-fg-muted">
           <li>
