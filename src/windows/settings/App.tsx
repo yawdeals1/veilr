@@ -3,6 +3,7 @@ import { Tabs } from "@/components/ui";
 import type { SettingsSection } from "@/lib/bindings/SettingsSection";
 import { Section } from "./fields";
 import { Audio } from "./sections/Audio";
+import { Hotkeys } from "./sections/Hotkeys";
 import { Models } from "./sections/Models";
 import { Providers } from "./sections/Providers";
 import { Transcription } from "./sections/Transcription";
@@ -14,7 +15,7 @@ const SECTIONS: ReadonlyArray<{ value: SettingsSection; label: string; render: (
   { value: "models", label: "Models", render: () => <Models /> },
   { value: "transcription", label: "Transcription", render: () => <Transcription /> },
   { value: "audio", label: "Audio devices", render: () => <Audio /> },
-  { value: "hotkeys", label: "Hotkeys", render: () => <Pending title="Hotkeys" /> },
+  { value: "hotkeys", label: "Hotkeys", render: () => <Hotkeys /> },
   { value: "personal", label: "Personal context", render: () => <Pending title="Personal context" /> },
   { value: "privacy", label: "Sessions and privacy", render: () => <Pending title="Sessions and privacy" /> },
   { value: "appearance", label: "Appearance", render: () => <Pending title="Appearance" /> },
