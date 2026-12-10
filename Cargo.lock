@@ -6335,7 +6335,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "veilr"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "auto-launch",
@@ -6364,7 +6364,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-audio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "audioadapter-buffers",
  "ringbuf",
@@ -6378,7 +6378,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-context"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -6403,7 +6403,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-contract"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "regex",
@@ -6420,7 +6420,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-dev"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6445,7 +6445,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-llm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -6470,7 +6470,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-screen"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "image",
@@ -6483,7 +6483,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "insta",
@@ -6504,7 +6504,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-stt-cloud"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -6527,7 +6527,7 @@ dependencies = [
 
 [[package]]
 name = "veilr-stt-local"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "hound",

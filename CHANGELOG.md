@@ -6,7 +6,18 @@ All notable changes to Veilr are documented here. The format follows
 
 ## [Unreleased]
 
-The first release, planned as 1.0.0.
+## [0.1.1] - 2026-12-10
+
+No app changes since 0.1.0.
+
+### Changed
+
+- The source repository is now public.
+- `scripts/publish-release.ps1` works on Windows PowerShell 5.1.
+
+## [0.1.0] - 2026-12-02
+
+The first release.
 
 ### Added
 
@@ -36,4 +47,6 @@ The first release, planned as 1.0.0.
 - NSIS installer (per-user, under 25 MB), GitHub release workflow with checksums, E2E
   suite and a performance harness.
 
-[Unreleased]: https://github.com/yawdeals1/veilr/commits/main
+[Unreleased]: https://github.com/yawdeals1/veilr/compare/v0.1.1...main
+[0.1.1]: https://github.com/yawdeals1/veilr/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/yawdeals1/veilr/releases/tag/v0.1.0
