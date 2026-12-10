@@ -4,6 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { ipc } from "@/lib/ipc";
 import { resetMockData } from "@/lib/ipc-mock/data";
 import { App } from "../App";
+import pkgJson from "../../../../package.json?raw";
+
+/** The app version About shows, so the test doesn't need updating on every release. */
+const VERSION = (JSON.parse(pkgJson) as { version: string }).version;
 
 function open(section: string) {
   history.replaceState(null, "", `#${section}`);
@@ -170,7 +174,7 @@ describe("Advanced section", () => {
 describe("About section", () => {
   it("shows the version, license and responsible-use notice", async () => {
     open("about");
-    expect(await screen.findByText("0.1.0")).toBeInTheDocument();
+    expect(await screen.findByText(VERSION)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "MIT License" })).toHaveAttribute(
       "href",
       "https://github.com/yawdeals1/veilr/blob/main/LICENSE",
