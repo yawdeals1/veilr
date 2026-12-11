@@ -154,6 +154,38 @@ fn invalid(msg: impl Into<String>) -> StoreError {
     StoreError::InvalidSettings(msg.into())
 }
 
+/// Word corrections: within the size limits, and every entry has a correct spelling.
+fn validate_corrections(list: &[veilr_contract::WordCorrection]) -> Result<()> {
+    use veilr_contract::{MAX_CORRECTIONS, MAX_CORRECTION_CHARS, MAX_HEARD_AS};
+    if list.len() > MAX_CORRECTIONS {
+        return Err(invalid(format!(
+            "You can keep up to {MAX_CORRECTIONS} word corrections. Remove some first."
+        )));
+    }
+    for c in list {
+        let correct = c.correct.trim();
+        if correct.is_empty() {
+            return Err(invalid(
+                "Each word correction needs the correct spelling. Fill it in or remove the row.",
+            ));
+        }
+        let too_long = |t: &str| t.trim().chars().count() > MAX_CORRECTION_CHARS;
+        if too_long(correct) || c.heard_as.iter().any(|h| too_long(h)) {
+            return Err(invalid(format!(
+                "Word corrections can be up to {MAX_CORRECTION_CHARS} characters. Shorten \
+                 \"{}\".",
+                correct.chars().take(40).collect::<String>()
+            )));
+        }
+        if c.heard_as.len() > MAX_HEARD_AS {
+            return Err(invalid(format!(
+                "\"{correct}\" has more than {MAX_HEARD_AS} misspellings. Remove some first."
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Strict validation for [`SettingsService::set`]. Messages are user-facing.
 pub fn validate(s: &Settings) -> Result<()> {
     if !(0.4..=1.0).contains(&s.overlay.opacity) {
@@ -170,6 +202,7 @@ pub fn validate(s: &Settings) -> Result<()> {
     if s.stt.threads == Some(0) {
         return Err(invalid("Transcription needs at least 1 thread."));
     }
+    validate_corrections(&s.stt.corrections)?;
     for (name, t) in [("Fast", &s.tiers.fast), ("Smart", &s.tiers.smart)] {
         if !(0.0..=2.0).contains(&t.temperature) {
             return Err(invalid(format!(
@@ -430,6 +463,31 @@ mod tests {
         });
         let err = validate(&s).unwrap_err().to_string();
         assert!(err.contains("base URL for \"Ollama\""), "{err}");
+    }
+
+    #[test]
+    fn validation_checks_word_corrections() {
+        use veilr_contract::{WordCorrection, MAX_CORRECTIONS, MAX_CORRECTION_CHARS};
+        let w = |c: &str, h: &[&str]| WordCorrection {
+            correct: c.into(),
+            heard_as: h.iter().map(|s| (*s).into()).collect(),
+        };
+        let mut s = Settings::default();
+        s.stt.corrections = vec![w("Veilr", &["veiler"])];
+        validate(&s).unwrap();
+
+        s.stt.corrections = vec![w(" ", &["veiler"])];
+        let err = validate(&s).unwrap_err().to_string();
+        assert!(err.contains("correct spelling"), "{err}");
+
+        s.stt.corrections = vec![w("Veilr", &["x".repeat(MAX_CORRECTION_CHARS + 1).as_str()])];
+        let err = validate(&s).unwrap_err().to_string();
+        assert!(err.contains("Shorten \"Veilr\""), "{err}");
+
+        s.stt.corrections = (0..=MAX_CORRECTIONS)
+            .map(|i| w(&format!("w{i}"), &[]))
+            .collect();
+        assert!(validate(&s).is_err());
     }
 
     #[test]

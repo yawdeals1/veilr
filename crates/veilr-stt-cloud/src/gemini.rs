@@ -33,6 +33,8 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY: usize = 256 * 1024;
 /// Gemini answers this when told there's no speech.
 const NO_SPEECH: &str = "[no speech]";
+/// Longest vocabulary list in the instruction, in characters.
+const MAX_VOCABULARY_CHARS: usize = 1000;
 
 /// Gemini audio-input transcriber.
 pub struct GeminiTranscriber {
@@ -69,8 +71,15 @@ impl GeminiTranscriber {
             Some(l) => format!(" The speech is in language \"{l}\"."),
             None => String::new(),
         };
+        let vocab = match crate::vocabulary_list(&cfg.vocabulary, MAX_VOCABULARY_CHARS) {
+            Some(list) => format!(
+                " These names and terms may come up; when you hear one, spell it exactly \
+                 like this: {list}."
+            ),
+            None => String::new(),
+        };
         Ok(format!(
-            "Transcribe this audio verbatim.{lang} Reply with only the transcript, no \
+            "Transcribe this audio verbatim.{lang}{vocab} Reply with only the transcript, no \
              commentary, labels or timestamps. If there is no speech, reply {NO_SPEECH}."
         ))
     }
@@ -189,10 +198,18 @@ mod tests {
 
     #[tokio::test]
     async fn gemini_fixture() {
+        let with_vocab = SttConfig {
+            language: "en".into(),
+            vocabulary: vec!["Veilr".into()],
+            ..Default::default()
+        };
+        let p = GeminiTranscriber::prompt(&with_vocab).unwrap();
+        assert!(p.contains("spell it exactly like this: Veilr."), "{p}");
         let cfg = SttConfig {
             language: "en".into(),
             ..Default::default()
         };
+        assert!(!GeminiTranscriber::prompt(&cfg).unwrap().contains("spell"));
         let (r, sent) = run(
             include_str!("../tests/fixtures/gemini_transcription.json"),
             &cfg,

@@ -52,6 +52,10 @@ const REQUEST_HEADING: &str = "# Request";
 const PROFILE_HEADING: &str = "# About the user";
 const RESUME_HEADING: &str = "# The user's résumé";
 const CHUNKS_HEADING: &str = "# Reference excerpts";
+/// Heading and lead-in of the glossary section (the user's word corrections).
+pub const GLOSSARY_INTRO: &str = "# Spelling of names and terms\n\nSpeech-to-text often \
+     mishears these. When the transcript has a word or phrase that looks or sounds like \
+     one of them, write it exactly as listed here:";
 
 /// The transcript window a mode uses by default (CTX-002). `None` means the mode
 /// doesn't include the transcript unless asked.
@@ -151,6 +155,9 @@ pub struct ContextInput {
     pub thread: Vec<ChatMessage>,
     /// What the user typed (Ask, follow-up).
     pub user_text: Option<String>,
+    /// Correct spellings of names and terms the transcript may get wrong
+    /// ([`crate::corrections::Corrections::glossary`]). Never trimmed.
+    pub glossary: Vec<String>,
 }
 
 impl ContextInput {
@@ -167,6 +174,7 @@ impl ContextInput {
             images: Vec::new(),
             thread: Vec::new(),
             user_text: None,
+            glossary: Vec::new(),
         }
     }
 }
@@ -364,6 +372,7 @@ pub fn build(input: ContextInput) -> BuiltContext {
         images,
         thread,
         user_text,
+        glossary,
     } = input;
     let mut report = TrimReport::default();
     let include_transcript = transcript.is_some();
@@ -378,7 +387,21 @@ pub fn build(input: ContextInput) -> BuiltContext {
     };
 
     // Fixed parts: never trimmed.
-    let system_base = system_prompt(PromptKind::Mode(mode), &vars);
+    let mut system_base = system_prompt(PromptKind::Mode(mode), &vars);
+    let glossary: Vec<&str> = glossary
+        .iter()
+        .map(|g| g.trim())
+        .filter(|g| !g.is_empty())
+        .collect();
+    if !glossary.is_empty() {
+        system_base.push_str("\n\n");
+        system_base.push_str(GLOSSARY_INTRO);
+        system_base.push('\n');
+        for g in &glossary {
+            system_base.push_str("\n- ");
+            system_base.push_str(g);
+        }
+    }
     let request_text = user_text
         .as_deref()
         .map(str::trim)

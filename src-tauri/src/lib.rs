@@ -72,6 +72,7 @@ pub fn run() {
             commands::session_pending_recovery,
             commands::session_resolve_recovery,
             commands::session_regenerate_notes,
+            commands::stt_correction_add,
             commands::listening_get,
             commands::listening_set,
             commands::ai_run,

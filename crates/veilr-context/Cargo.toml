@@ -17,6 +17,8 @@ async-trait.workspace = true
 futures-util = { version = "0.3.32", default-features = false, features = ["std"] }
 pdf-extract = "0.12.1"
 quick-xml = "0.42.0"
+# Word corrections: one case-insensitive, whole-word alternation.
+regex = "1.13.2"
 # Same versions as veilr-store, for the session service's queries and timestamps.
 rusqlite = { version = "0.43", features = ["bundled"] }
 thiserror.workspace = true

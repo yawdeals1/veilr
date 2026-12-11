@@ -163,12 +163,52 @@ pub fn stt_config(s: &veilr_contract::SttSettings) -> SttConfig {
         language: s.language.clone(),
         model: s.cloud_model.clone().filter(|m| !m.trim().is_empty()),
         threads: s.threads,
+        vocabulary: s.vocabulary(),
     }
+}
+
+/// The vocabulary as a comma-separated list that stays under `max_chars`, adding terms
+/// in order until the next one would not fit. `None` when no term fits.
+pub fn vocabulary_list(vocabulary: &[String], max_chars: usize) -> Option<String> {
+    let mut out = String::new();
+    for term in vocabulary
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+    {
+        let extra = if out.is_empty() { 0 } else { 2 } + term.chars().count();
+        if out.chars().count() + extra > max_chars {
+            break;
+        }
+        if !out.is_empty() {
+            out.push_str(", ");
+        }
+        out.push_str(term);
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vocabulary_list_stops_before_the_cap() {
+        let v: Vec<String> = ["Veilr", " ", "Kubernetes", "Tauri"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        assert_eq!(
+            vocabulary_list(&v, 100).as_deref(),
+            Some("Veilr, Kubernetes, Tauri")
+        );
+        assert_eq!(
+            vocabulary_list(&v, 17).as_deref(),
+            Some("Veilr, Kubernetes")
+        );
+        assert_eq!(vocabulary_list(&v, 3), None);
+        assert_eq!(vocabulary_list(&[], 100), None);
+    }
 
     #[test]
     fn stt_010_language_codes() {
@@ -181,6 +221,7 @@ mod tests {
         let s = veilr_contract::SttSettings::default();
         assert_eq!(stt_config(&s).language, "en");
         assert_eq!(stt_config(&s).model, None);
+        assert!(stt_config(&s).vocabulary.is_empty());
     }
 
     #[test]

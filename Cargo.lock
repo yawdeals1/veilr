@@ -6385,6 +6385,7 @@ dependencies = [
  "insta",
  "pdf-extract",
  "quick-xml 0.42.0",
+ "regex",
  "rusqlite",
  "serde_json",
  "tempfile",

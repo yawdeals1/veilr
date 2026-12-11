@@ -208,3 +208,42 @@ describe("format helpers", () => {
     expect(formatOffset(3_725_000)).toBe("1:02:05");
   });
 });
+
+describe("Session library: fix a word", () => {
+  it("saves a word correction and regenerates the notes", async () => {
+    const user = userEvent.setup();
+    const regen = vi.spyOn(ipc, "sessionRegenerateNotes");
+    render(<App />);
+    await screen.findByRole("heading", { name: "Weekly sync", level: 2 });
+    await user.click(screen.getByRole("button", { name: "Fix a word" }));
+    const form = screen.getByRole("form", { name: "Fix a word" });
+    await user.type(within(form).getByLabelText("Written as"), "veiler");
+    await user.type(within(form).getByLabelText("Should be"), "Veilr");
+    await user.click(within(form).getByRole("button", { name: "Save and regenerate notes" }));
+
+    expect(await screen.findByText('"veiler" will be written as "Veilr" from now on.')).toBeInTheDocument();
+    expect((await ipc.settingsGet()).stt.corrections).toEqual([{ correct: "Veilr", heardAs: ["veiler"] }]);
+    expect(regen).toHaveBeenCalledWith(MOCK_SESSION_IDS.sync);
+  });
+
+  it("fills in the selected text and shows save errors", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "getSelection").mockReturnValue({ toString: () => "  cooper   netties " } as Selection);
+    vi.spyOn(ipc, "sttCorrectionAdd").mockRejectedValueOnce({
+      code: "internal",
+      message: "You can keep up to 500 word corrections. Remove some first.",
+      action: null,
+    });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Weekly sync", level: 2 });
+    await user.click(screen.getByRole("button", { name: "Fix a word" }));
+    const form = screen.getByRole("form", { name: "Fix a word" });
+    expect(within(form).getByLabelText("Written as")).toHaveValue("cooper netties");
+    await user.type(within(form).getByLabelText("Should be"), "Kubernetes");
+    await user.click(within(form).getByRole("button", { name: "Save and regenerate notes" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("up to 500 word corrections");
+
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form", { name: "Fix a word" })).not.toBeInTheDocument();
+  });
+});

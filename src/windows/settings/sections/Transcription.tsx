@@ -8,6 +8,7 @@ import type { SttModelInfo } from "@/lib/bindings/SttModelInfo";
 import type { SttSettings } from "@/lib/bindings/SttSettings";
 import { ErrorText, Group, Meter, Row, Section } from "../fields";
 import { useSettings } from "../store";
+import { WordCorrections } from "./WordCorrections";
 
 /**
  * Engines (F-AU-04..06). `keyId` is the Credential Manager account the engine reads its key
@@ -60,7 +61,10 @@ function size(bytes: number): string {
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
-/** Transcription section: engine, whisper models, language and pause length (F-AU-04..06, F-AU-09, F-AU-10). */
+/**
+ * Transcription section: engine, word corrections, whisper models, language and pause length
+ * (F-AU-04..06, F-AU-09, F-AU-10).
+ */
 export function Transcription() {
   const { settings, save } = useSettings();
   const stt = settings.stt;
@@ -121,6 +125,8 @@ export function Transcription() {
           />
         </Row>
       </Group>
+
+      <WordCorrections />
 
       <LocalModels />
 

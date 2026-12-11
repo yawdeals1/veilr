@@ -24,6 +24,7 @@
 
 pub mod assistant;
 pub mod builder;
+pub mod corrections;
 pub mod echo;
 pub mod personal;
 pub mod prompts;
@@ -41,6 +42,7 @@ pub use builder::{
     budget_tokens, build, default_window, BuiltContext, ContextInput, PersonalContext,
     ReferenceChunk, TrimReport,
 };
+pub use corrections::Corrections;
 pub use echo::{EchoConfig, EchoDetector, EchoVerdict};
 pub use personal::{
     personal_context_on, PersonalError, PersonalSource, PersonalTexts, SqlitePersonalService,

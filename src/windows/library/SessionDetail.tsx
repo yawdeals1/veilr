@@ -7,6 +7,7 @@ import type { Mode } from "@/lib/bindings/Mode";
 import type { SessionDetail as Detail } from "@/lib/bindings/SessionDetail";
 import type { SessionSummary } from "@/lib/bindings/SessionSummary";
 import type { SttEngineId } from "@/lib/bindings/SttEngineId";
+import { FixWord } from "./FixWord";
 import { formatDate, formatDuration, formatOffset } from "./format";
 import { Markdown } from "./Markdown";
 
@@ -76,6 +77,9 @@ export function SessionDetail({
           },
         ]}
       />
+      {tab !== "exchanges" && (
+        <FixWord canRegenerate={s.status !== "active" && !regenerating} onRegenerate={onRegenerate} />
+      )}
     </article>
   );
 }

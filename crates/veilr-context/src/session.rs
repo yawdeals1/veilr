@@ -29,7 +29,10 @@
 //! **Notes (SES-004, SES-006).** Generated in the background with the Smart tier: the
 //! whole transcript when it fits the budget, otherwise the summaries plus the raw
 //! transcript after them. A second short request proposes a title, stored as the
-//! notes' `suggested_title` for the user to accept. On success `notes://ready` is
+//! notes' `suggested_title` for the user to accept. The user's word corrections
+//! (`stt.corrections`, [`crate::corrections`]) are applied to the transcript and
+//! summaries before the model reads them, listed in the prompt as a glossary, and
+//! applied again to the notes and title. On success `notes://ready` is
 //! emitted; on failure the session stays ended, the user gets a plain-English error,
 //! and `regenerate_notes` can try again.
 //!
@@ -43,6 +46,7 @@
 //! cloud STT engines from Credential Manager, resets settings to defaults, and removes
 //! the logs and, if asked, the downloaded models.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -69,6 +73,7 @@ use veilr_store::Store;
 
 use crate::assistant::{provider_name, ChatBackend};
 use crate::builder::{budget_tokens, build, ContextInput};
+use crate::corrections::Corrections;
 use crate::prompts::{system_prompt, PromptKind, PromptVars};
 use crate::summaries::{
     chain, collect_answer, plan, summarise_span, RollingSummaries, RESERVE_TOKENS, SUMMARY_SPAN_MS,
@@ -444,7 +449,18 @@ impl Inner {
             .read(move |c| sessions::detail(c, id))
             .await?
             .ok_or_else(not_found)?;
-        let segments: Vec<_> = detail.segments.into_iter().filter(|s| !s.is_echo).collect();
+        let corrections = Corrections::new(&settings.stt.corrections);
+        let segments: Vec<_> = detail
+            .segments
+            .into_iter()
+            .filter(|s| !s.is_echo)
+            .map(|mut s| {
+                if let Cow::Owned(fixed) = corrections.apply(&s.text) {
+                    s.text = fixed;
+                }
+                s
+            })
+            .collect();
         if segments.is_empty() {
             let notes = SessionNotes {
                 suggested_title: None,
@@ -486,7 +502,12 @@ impl Inner {
 
         let mut input = ContextInput::new(Mode::Notes, budget);
         input.transcript = Some(raw);
-        input.summaries = p.summaries;
+        input.summaries = p
+            .summaries
+            .iter()
+            .map(|s| corrections.apply(s).into_owned())
+            .collect();
+        input.glossary = corrections.glossary().to_vec();
         let req = build(input).into_request(&smart, Some(id.to_string()));
         let name = provider_name(&settings, &smart);
         let (markdown, model) = collect_answer(
@@ -497,8 +518,12 @@ impl Inner {
             cancel.clone(),
         )
         .await?;
+        let markdown = corrections.apply_markdown(&markdown);
 
-        let suggested_title = self.suggest_title(&markdown, cancel).await;
+        let suggested_title = self
+            .suggest_title(&markdown, cancel)
+            .await
+            .map(|t| corrections.apply(&t).into_owned());
         let notes = SessionNotes {
             suggested_title,
             markdown,

@@ -241,6 +241,7 @@ pub fn stt_config(s: &SttSettings) -> SttConfig {
             _ => s.cloud_model.clone(),
         },
         threads: s.threads,
+        vocabulary: s.vocabulary(),
     }
 }
 

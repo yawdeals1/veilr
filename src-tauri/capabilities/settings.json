@@ -7,6 +7,7 @@
     "core:default",
     "allow-settings-get",
     "allow-settings-set",
+    "allow-stt-correction-add",
     "allow-providers-list",
     "allow-provider-save",
     "allow-provider-test",

@@ -415,6 +415,54 @@ async fn notes_generate_on_end_with_a_suggested_title() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn notes_apply_word_corrections_to_transcript_notes_and_title() {
+    let mut st = settings();
+    st.stt.corrections = vec![veilr_contract::WordCorrection {
+        correct: "ACME".into(),
+        heard_as: vec!["acme".into(), "ack me".into()],
+    }];
+    let h = harness_with(st, |_| {}).await;
+    let s = h.service.start(None, SttEngineId::Deepgram).await.unwrap();
+    let live = LiveTranscript::new(
+        h.transcript.clone(),
+        Some(Arc::new(h.store.writer().clone())),
+    );
+    live.push(TranscriptEvent::Final(seg(
+        s.id,
+        0,
+        Channel::Them,
+        "Can Ack Me agree the Q3 budget?",
+    )));
+    h.service.end(s.id).await.unwrap();
+    wait_event(&h.events, notes_ready(s.id)).await;
+
+    // The model reads the corrected transcript and the glossary.
+    let n = h.backend.calls_for(NOTES_TASK);
+    assert_eq!(n.len(), 1);
+    assert!(
+        request_text(&n[0].1).contains("[00:00] Them: Can ACME agree the Q3 budget?"),
+        "{}",
+        request_text(&n[0].1)
+    );
+    assert!(n[0].1.system.contains("# Spelling of names and terms"));
+    assert!(n[0].1.system.contains(
+        "
+- ACME"
+    ));
+
+    // The model wrote "Acme"; the stored notes and title use the user's spelling.
+    let d = h.service.get(s.id).await.unwrap();
+    let notes = d.notes.unwrap();
+    assert_eq!(notes.markdown, NOTES_MD.replace("Acme", "ACME"));
+    assert_eq!(
+        notes.suggested_title.as_deref(),
+        Some("Q3 budget with ACME")
+    );
+    // The stored transcript itself is unchanged.
+    assert_eq!(d.segments[0].text, "Can Ack Me agree the Q3 budget?");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn session_still_ends_when_notes_fail_and_regenerate_works() {
     let h = harness().await;
     h.backend.fail_notes.store(true, Ordering::SeqCst);
