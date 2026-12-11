@@ -6,6 +6,8 @@ All notable changes to Veilr are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Added
 
 - Word corrections (Settings > Transcription): list names and terms transcription gets
@@ -57,6 +59,7 @@ The first release.
 - NSIS installer (per-user, under 25 MB), GitHub release workflow with checksums, E2E
   suite and a performance harness.
 
-[Unreleased]: https://github.com/yawdeals1/veilr/compare/v0.1.1...main
+[Unreleased]: https://github.com/yawdeals1/veilr/compare/v0.2.0...main
+[0.2.0]: https://github.com/yawdeals1/veilr/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/yawdeals1/veilr/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/yawdeals1/veilr/releases/tag/v0.1.0
