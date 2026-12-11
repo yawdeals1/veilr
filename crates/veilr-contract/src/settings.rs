@@ -186,6 +186,99 @@ pub struct SttSettings {
     pub vad_silence_ms: u32,
     /// Whisper threads; `None` = physical cores minus one.
     pub threads: Option<u16>,
+    /// Words the engine gets wrong and how to fix them: hints for the engine and
+    /// "heard as -> correct" rules for notes.
+    pub corrections: Vec<WordCorrection>,
+}
+
+/// Most vocabulary terms [`SttSettings::vocabulary`] returns (Deepgram's keyterm cap).
+pub const MAX_VOCABULARY_TERMS: usize = 100;
+/// Longest vocabulary term, in characters; longer ones are left out.
+pub const MAX_VOCABULARY_TERM_CHARS: usize = 64;
+/// Most entries in [`SttSettings::corrections`].
+pub const MAX_CORRECTIONS: usize = 500;
+/// Most "heard as" variants in one [`WordCorrection`].
+pub const MAX_HEARD_AS: usize = 50;
+/// Longest correct spelling or "heard as" variant, in characters.
+pub const MAX_CORRECTION_CHARS: usize = 100;
+
+/// One word or phrase and the ways transcription gets it wrong.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct WordCorrection {
+    /// The right spelling, for example `"Veilr"`.
+    pub correct: String,
+    /// What the engine writes instead, for example `["veiler", "vailer"]`. Matched as
+    /// whole words, ignoring case.
+    pub heard_as: Vec<String>,
+}
+
+impl SttSettings {
+    /// Adds "`heard_as` should be `correct`" to [`SttSettings::corrections`]: to the
+    /// entry with exactly that correct spelling, or a new one at the end. The variant
+    /// is removed from any other entry, so the newest choice wins. A blank `heard_as`
+    /// only makes sure the entry exists. Returns `false` (and changes nothing) when
+    /// `correct` is blank.
+    pub fn add_correction(&mut self, correct: &str, heard_as: &str) -> bool {
+        let correct = correct.trim();
+        let heard = heard_as.split_whitespace().collect::<Vec<_>>().join(" ");
+        if correct.is_empty() {
+            return false;
+        }
+        if !heard.is_empty() {
+            for c in self
+                .corrections
+                .iter_mut()
+                .filter(|c| c.correct.trim() != correct)
+            {
+                c.heard_as
+                    .retain(|h| !h.split_whitespace().eq(heard.split_whitespace()));
+            }
+        }
+        let i = match self
+            .corrections
+            .iter()
+            .position(|c| c.correct.trim() == correct)
+        {
+            Some(i) => i,
+            None => {
+                self.corrections.push(WordCorrection {
+                    correct: correct.to_owned(),
+                    heard_as: Vec::new(),
+                });
+                self.corrections.len() - 1
+            }
+        };
+        let entry = &mut self.corrections[i];
+        let known = entry
+            .heard_as
+            .iter()
+            .any(|h| h.split_whitespace().eq(heard.split_whitespace()));
+        if !heard.is_empty() && !known && heard != correct {
+            entry.heard_as.push(heard);
+        }
+        true
+    }
+
+    /// The correct spellings, for engine vocabulary hints: trimmed, without blanks,
+    /// duplicates (ignoring case), line breaks, `<` or `>`, or terms over
+    /// [`MAX_VOCABULARY_TERM_CHARS`]; at most [`MAX_VOCABULARY_TERMS`], in list order.
+    pub fn vocabulary(&self) -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
+        self.corrections
+            .iter()
+            .map(|c| c.correct.trim())
+            .filter(|t| {
+                !t.is_empty()
+                    && t.chars().count() <= MAX_VOCABULARY_TERM_CHARS
+                    && !t.contains(['<', '>', '\r', '\n'])
+            })
+            .filter(|t| seen.insert(t.to_lowercase()))
+            .take(MAX_VOCABULARY_TERMS)
+            .map(str::to_owned)
+            .collect()
+    }
 }
 
 impl Default for SttSettings {
@@ -198,6 +291,7 @@ impl Default for SttSettings {
             vad_enabled: true,
             vad_silence_ms: 700,
             threads: None,
+            corrections: Vec::new(),
         }
     }
 }
@@ -478,5 +572,70 @@ mod tests {
         assert_eq!(v["hotkeys"]["toggleOverlay"], "Ctrl+\\");
         let back: Settings = serde_json::from_value(v).unwrap();
         assert_eq!(back, Settings::default());
+    }
+
+    #[test]
+    fn vocabulary_is_clean_and_unique() {
+        let c = |w: &str| WordCorrection {
+            correct: w.into(),
+            heard_as: vec![],
+        };
+        let s = SttSettings {
+            corrections: vec![
+                c(" Veilr "),
+                c(""),
+                c("veilr"),
+                c("a<b"),
+                c("two\nlines"),
+                c(&"x".repeat(MAX_VOCABULARY_TERM_CHARS + 1)),
+                c("Kubernetes"),
+            ],
+            ..SttSettings::default()
+        };
+        assert_eq!(s.vocabulary(), vec!["Veilr", "Kubernetes"]);
+
+        let many = SttSettings {
+            corrections: (0..150).map(|i| c(&format!("term{i}"))).collect(),
+            ..SttSettings::default()
+        };
+        assert_eq!(many.vocabulary().len(), MAX_VOCABULARY_TERMS);
+    }
+
+    #[test]
+    fn add_correction_merges_and_moves_variants() {
+        let mut s = SttSettings::default();
+        assert!(!s.add_correction("  ", "x"));
+        assert!(s.corrections.is_empty());
+
+        assert!(s.add_correction(" Veilr ", " veiler "));
+        assert!(s.add_correction("Veilr", "veil  r"));
+        assert!(s.add_correction("Veilr", "veiler"));
+        assert!(s.add_correction("Valor", ""));
+        assert_eq!(
+            s.corrections,
+            vec![
+                WordCorrection {
+                    correct: "Veilr".into(),
+                    heard_as: vec!["veiler".into(), "veil r".into()],
+                },
+                WordCorrection {
+                    correct: "Valor".into(),
+                    heard_as: vec![],
+                },
+            ]
+        );
+
+        // The newest choice wins: "veiler" moves to Valor.
+        assert!(s.add_correction("Valor", "veiler"));
+        assert_eq!(s.corrections[0].heard_as, vec!["veil r"]);
+        assert_eq!(s.corrections[1].heard_as, vec!["veiler"]);
+    }
+
+    #[test]
+    fn corrections_default_to_empty_in_old_settings() {
+        let s: Settings = serde_json::from_str(r#"{ "stt": { "language": "en" } }"#).unwrap();
+        assert!(s.stt.corrections.is_empty());
+        let w: WordCorrection = serde_json::from_str(r#"{ "correct": "Veilr" }"#).unwrap();
+        assert!(w.heard_as.is_empty());
     }
 }

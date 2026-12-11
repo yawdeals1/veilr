@@ -36,6 +36,10 @@ pub struct SttConfig {
     pub model: Option<String>,
     /// CPU threads for local inference; `None` = physical cores minus one.
     pub threads: Option<u16>,
+    /// Words to recognise (names, jargon), from [`crate::SttSettings::vocabulary`].
+    /// Engines pass them as hints; they don't guarantee the spelling.
+    #[serde(default)]
+    pub vocabulary: Vec<String>,
 }
 
 /// Output of an STT stream.

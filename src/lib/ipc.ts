@@ -97,6 +97,8 @@ export interface Commands {
 
   settings_get: { args: Record<string, never>; result: Settings };
   settings_set: { args: { settings: Settings }; result: Settings };
+  /** Adds one "heard as -> correct" word correction; returns the saved settings. */
+  stt_correction_add: { args: { correct: string; heardAs: string }; result: Settings };
 
   devices_list: { args: Record<string, never>; result: AudioDevices };
 
@@ -195,6 +197,7 @@ export const ipc = {
 
   settingsGet: () => call("settings_get", none),
   settingsSet: (settings: Settings) => call("settings_set", { settings }),
+  sttCorrectionAdd: (correct: string, heardAs: string) => call("stt_correction_add", { correct, heardAs }),
 
   devicesList: () => call("devices_list", none),
 
