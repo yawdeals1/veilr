@@ -15,4 +15,9 @@ model: string | null,
 /**
  * CPU threads for local inference; `None` = physical cores minus one.
  */
-threads: number | null, };
+threads: number | null, 
+/**
+ * Words to recognise (names, jargon), from [`crate::SttSettings::vocabulary`].
+ * Engines pass them as hints; they don't guarantee the spelling.
+ */
+vocabulary: Array<string>, };

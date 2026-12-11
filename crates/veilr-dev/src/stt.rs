@@ -206,6 +206,7 @@ pub async fn run(args: &SttArgs, keyring_service: &str) -> anyhow::Result<()> {
         language: args.language.clone(),
         model: args.model.clone(),
         threads: None,
+        vocabulary: Vec::new(),
     };
     let mut stream = engine
         .start(channel, cfg)

@@ -15,6 +15,7 @@ pub const COMMANDS: &[&str] = &[
     "session_pending_recovery",
     "session_resolve_recovery",
     "session_regenerate_notes",
+    "stt_correction_add",
     "listening_get",
     "listening_set",
     "ai_run",

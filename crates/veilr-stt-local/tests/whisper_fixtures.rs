@@ -82,6 +82,7 @@ fn cfg(model_id: &str) -> SttConfig {
         threads: std::env::var("VEILR_WHISPER_THREADS")
             .ok()
             .and_then(|t| t.parse().ok()),
+        vocabulary: Vec::new(),
     }
 }
 

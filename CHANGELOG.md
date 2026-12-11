@@ -6,6 +6,16 @@ All notable changes to Veilr are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Word corrections (Settings > Transcription): list names and terms transcription gets
+  wrong, with the ways it mishears them. Veilr passes the correct spellings to the speech
+  engine as vocabulary hints (Whisper, Deepgram Nova-3, OpenAI, Groq, Gemini), fixes the
+  misheard words in the transcript before notes are written, lists them for the notes
+  model, and fixes them again in the finished notes and suggested title.
+- "Fix a word" in the session library: select a wrong word in the notes or transcript,
+  type the right spelling, and Veilr saves the correction and regenerates the notes.
+
 ## [0.1.1] - 2026-12-10
 
 No app changes since 0.1.0.

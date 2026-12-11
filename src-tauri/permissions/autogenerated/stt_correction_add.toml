@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stt-correction-add"
+description = "Enables the stt_correction_add command without any pre-configured scope."
+commands.allow = ["stt_correction_add"]
+
+[[permission]]
+identifier = "deny-stt-correction-add"
+description = "Denies the stt_correction_add command without any pre-configured scope."
+commands.deny = ["stt_correction_add"]

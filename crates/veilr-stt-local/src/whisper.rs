@@ -158,6 +158,7 @@ impl SttEngine for WhisperEngine {
             "" => "en".to_owned(),
             l => l.to_owned(),
         };
+        let initial_prompt = vocabulary_prompt(&cfg.vocabulary);
 
         let (audio_tx, audio_rx) = mpsc::channel(AUDIO_QUEUE);
         let (events_tx, events_rx) = mpsc::channel(64);
@@ -168,6 +169,7 @@ impl SttEngine for WhisperEngine {
             params: Params {
                 language,
                 threads: i32::from(threads),
+                initial_prompt,
             },
             opts: self.opts.clone(),
             gate: self.gate.clone(),
@@ -187,6 +189,31 @@ impl SttEngine for WhisperEngine {
 struct Params {
     language: String,
     threads: i32,
+    /// The user's vocabulary as a decoder prompt; finals only.
+    initial_prompt: Option<String>,
+}
+
+/// Longest vocabulary prompt, in characters. whisper.cpp keeps at most half its
+/// 448-token text context for the prompt; this stays well under that.
+pub const MAX_PROMPT_CHARS: usize = 600;
+
+/// The user's vocabulary as a whisper initial prompt (`"Vocabulary: A, B."`), adding
+/// terms in order while it stays under [`MAX_PROMPT_CHARS`]. `None` when empty.
+pub fn vocabulary_prompt(vocabulary: &[String]) -> Option<String> {
+    let mut list = String::new();
+    for term in vocabulary
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+    {
+        let sep = if list.is_empty() { "" } else { ", " };
+        if list.len() + sep.len() + term.len() > MAX_PROMPT_CHARS {
+            break;
+        }
+        list.push_str(sep);
+        list.push_str(term);
+    }
+    (!list.is_empty()).then(|| format!("Vocabulary: {list}."))
 }
 
 struct Stream {
@@ -411,6 +438,12 @@ fn transcribe(
             fp.set_abort_callback_user_data(Arc::as_ptr(&finals_waiting).cast_mut().cast());
         }
     }
+    // Partials skip the prompt: it adds decoder work and partials are replaced anyway.
+    if kind == Kind::Final {
+        if let Some(prompt) = &p.initial_prompt {
+            fp.set_initial_prompt(prompt);
+        }
+    }
     fp.set_suppress_blank(true);
     fp.set_suppress_nst(true);
     fp.set_print_special(false);
@@ -484,6 +517,19 @@ fn install_log_hook() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vocabulary_prompt_lists_terms_under_the_cap() {
+        let v = |t: &[&str]| t.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            vocabulary_prompt(&v(&["Veilr", " ", "Tauri"])).as_deref(),
+            Some("Vocabulary: Veilr, Tauri.")
+        );
+        assert_eq!(vocabulary_prompt(&[]), None);
+        let long = v(&["a".repeat(400).as_str(), "b".repeat(400).as_str()]);
+        let p = vocabulary_prompt(&long).unwrap();
+        assert!(p.len() < MAX_PROMPT_CHARS + 20 && !p.contains("bbb"), "{p}");
+    }
 
     #[test]
     fn non_speech_tags_are_recognised() {

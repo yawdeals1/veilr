@@ -20,10 +20,10 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use veilr_contract::{
     AiRunRequest, AiRunResult, AppWindow, AudioDevices, CaptureTestResult, CoreEvent, DocId,
-    EventSink, ExportOpts, GoUsage, ListeningState, ModelInfo, OverlayPatch, OverlayState,
-    PersonalDoc, PersonalDocKind, ProviderConfig, ProviderInfo, ProviderTestResult, RecoveryChoice,
-    RequestId, ResponseEvent, SessionDetail, SessionId, SessionSummary, Settings, SttModelInfo,
-    UserError,
+    ErrorCode, EventSink, ExportOpts, GoUsage, ListeningState, ModelInfo, OverlayPatch,
+    OverlayState, PersonalDoc, PersonalDocKind, ProviderConfig, ProviderInfo, ProviderTestResult,
+    RecoveryChoice, RequestId, ResponseEvent, SessionDetail, SessionId, SessionSummary, Settings,
+    SttModelInfo, UserError,
 };
 use veilr_stt_local::{ModelError, ModelManager};
 
@@ -160,6 +160,25 @@ pub async fn session_regenerate_notes(
     id: SessionId,
 ) -> Result<(), UserError> {
     state.sessions.regenerate_notes(id).await
+}
+
+/// `stt_correction_add`: adds one "heard as -> correct" word correction (for the
+/// library's "Always correct to" action) without giving that window `settings_set`
+/// (SEC-001). Returns the saved settings.
+#[tauri::command]
+pub async fn stt_correction_add(
+    state: State<'_, AppState>,
+    correct: String,
+    heard_as: String,
+) -> Result<Settings, UserError> {
+    let mut s = state.settings.get().await;
+    if !s.stt.add_correction(&correct, &heard_as) {
+        return Err(UserError::new(
+            ErrorCode::Internal,
+            "Type the correct spelling first.",
+        ));
+    }
+    state.settings.set(s).await
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -580,6 +599,7 @@ mod tests {
             "secret_set",
             "secret_delete",
             "settings_set",
+            "stt_correction_add",
             "provider_save",
             "personal_upload",
             "personal_set_profile",
@@ -589,6 +609,8 @@ mod tests {
         ] {
             assert!(!overlay.contains(c), "overlay must not be able to call {c}");
         }
+        assert!(g["library"].contains("stt_correction_add"));
+        assert!(!g["library"].contains("settings_set"));
         assert!(g["settings"].contains("data_wipe"));
         assert!(!g["library"].contains("data_wipe"));
         assert!(!g["onboarding"].contains("data_wipe"));

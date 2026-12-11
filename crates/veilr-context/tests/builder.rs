@@ -219,3 +219,44 @@ fn build_takes_under_50_ms_on_a_large_session() {
         "slowest build took {worst:?}"
     );
 }
+
+#[test]
+fn notes_with_word_corrections() {
+    use veilr_context::{Corrections, TranscriptLine};
+    use veilr_contract::WordCorrection;
+
+    let session = SessionId::new();
+    let corrections = Corrections::new(&[
+        WordCorrection {
+            correct: "Veilr".into(),
+            heard_as: vec!["veiler".into(), "vailer".into()],
+        },
+        WordCorrection {
+            correct: "Kubernetes".into(),
+            heard_as: vec!["cooper netties".into()],
+        },
+    ]);
+    let mut segs = vec![
+        segment(
+            session,
+            2_000,
+            Channel::Them,
+            "Is veiler running on cooper netties yet?",
+        ),
+        segment(session, 6_000, Channel::You, "Vailer ships next week."),
+    ];
+    for s in &mut segs {
+        s.text = corrections.apply(&s.text).into_owned();
+    }
+    let mut input = ContextInput::new(
+        Mode::Notes,
+        budget_tokens(Tier::Smart, &ContextSettings::default()),
+    );
+    input.transcript = Some(TranscriptLine::from_segments(&segs));
+    input.glossary = corrections.glossary().to_vec();
+    let b = build(input);
+    assert!(b.system.contains("- Veilr\n- Kubernetes"), "{}", b.system);
+    let text = render(&b);
+    assert!(!text.to_lowercase().contains("veiler"), "{text}");
+    insta::assert_snapshot!("assembled_notes_with_corrections", text);
+}

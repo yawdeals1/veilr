@@ -11,6 +11,7 @@ import type { SessionNotes } from "../bindings/SessionNotes";
 import type { SessionSummary } from "../bindings/SessionSummary";
 import type { Settings } from "../bindings/Settings";
 import type { UserError } from "../bindings/UserError";
+import { MAX_CORRECTIONS, MAX_CORRECTION_CHARS, MAX_HEARD_AS, addCorrection } from "../corrections";
 import { emit, type Handlers } from "./bus";
 
 /** Mirrors `Settings::default()` in `crates/veilr-contract/src/settings.rs`. */
@@ -30,6 +31,7 @@ export const defaultSettings: Settings = {
     vadEnabled: true,
     vadSilenceMs: 700,
     threads: null,
+    corrections: [],
   },
   audio: { micDeviceId: null, outputDeviceId: null, micEnabled: true, systemEnabled: true },
   overlay: {
@@ -328,6 +330,20 @@ function validate(s: Settings): UserError | null {
   if (s.stt.vadSilenceMs < 300 || s.stt.vadSilenceMs > 2000)
     return invalid("The pause before a sentence ends must be between 300 and 2000 ms.");
   if (s.stt.threads === 0) return invalid("Transcription needs at least 1 thread.");
+  if (s.stt.corrections.length > MAX_CORRECTIONS)
+    return invalid(`You can keep up to ${MAX_CORRECTIONS} word corrections. Remove some first.`);
+  for (const c of s.stt.corrections) {
+    const correct = c.correct.trim();
+    if (!correct)
+      return invalid("Each word correction needs the correct spelling. Fill it in or remove the row.");
+    const tooLong = (t: string) => [...t.trim()].length > MAX_CORRECTION_CHARS;
+    if (tooLong(correct) || c.heardAs.some(tooLong))
+      return invalid(
+        `Word corrections can be up to ${MAX_CORRECTION_CHARS} characters. Shorten "${[...correct].slice(0, 40).join("")}".`,
+      );
+    if (c.heardAs.length > MAX_HEARD_AS)
+      return invalid(`"${correct}" has more than ${MAX_HEARD_AS} misspellings. Remove some first.`);
+  }
   for (const [name, t] of [
     ["Fast", s.tiers.fast],
     ["Smart", s.tiers.smart],
@@ -532,6 +548,15 @@ export const dataHandlers: Handlers = {
   },
 
   settings_get: () => settings,
+  stt_correction_add: ({ correct, heardAs }) => {
+    if (!correct.trim()) throw invalid("Type the correct spelling first.");
+    const next = structuredClone(settings);
+    next.stt.corrections = addCorrection(next.stt.corrections, correct, heardAs);
+    const error = validate(next);
+    if (error) throw error;
+    settings = next;
+    return settings;
+  },
   settings_set: ({ settings: next }) => {
     if (failNextSet) {
       const e = failNextSet;

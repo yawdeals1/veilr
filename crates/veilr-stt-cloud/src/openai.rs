@@ -7,6 +7,11 @@
 //! the answer is `{"text": ".."}`. Uploads are capped at 25 MB, far above a 15 s
 //! utterance (about 480 KB). OpenAI's `gpt-transcribe` takes the language as
 //! `languages[]` instead of `language`.
+//!
+//! The user's vocabulary goes in the optional `prompt` field, which both services
+//! document for spelling names and jargon. Groq caps the prompt at 224 tokens and
+//! Whisper reads only its last 224, so the list is kept under [`MAX_PROMPT_CHARS`]
+//! (checked December 2026).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,6 +39,8 @@ pub const GROQ_DEFAULT_MODEL: &str = "whisper-large-v3-turbo";
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Longest response body we read.
 const MAX_BODY: usize = 256 * 1024;
+/// Longest vocabulary prompt, in characters: well under the 224-token prompt cap.
+pub const MAX_PROMPT_CHARS: usize = 600;
 
 /// An OpenAI-style `/audio/transcriptions` client.
 pub struct OpenAiTranscriber {
@@ -123,6 +130,9 @@ impl OpenAiTranscriber {
                 "language"
             };
             form = form.text(field, iso);
+        }
+        if let Some(list) = crate::vocabulary_list(&cfg.vocabulary, MAX_PROMPT_CHARS) {
+            form = form.text("prompt", format!("Vocabulary: {list}."));
         }
         Ok(form.text("model", model))
     }
@@ -224,6 +234,37 @@ mod tests {
         assert!(body.contains("filename=\"utterance.wav\""), "{body}");
         assert!(body.contains("Content-Type: audio/wav"), "{body}");
         assert!(body.contains("RIFF"), "WAV bytes are uploaded");
+        assert!(
+            !body.contains("name=\"prompt\""),
+            "no vocabulary, no prompt"
+        );
+    }
+
+    #[tokio::test]
+    async fn vocabulary_goes_in_the_prompt_field() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/audio/transcriptions"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"text":"ok"}"#))
+            .mount(&server)
+            .await;
+        let keys = Arc::new(MemoryKeys::new().with(OPENAI_KEY_ID, "sk-test-000"));
+        let t = OpenAiTranscriber::openai(keys, http())
+            .with_base_url(&format!("{}/v1", server.uri()))
+            .unwrap();
+        let cfg = SttConfig {
+            language: "en".into(),
+            vocabulary: vec!["Veilr".into(), "Kubernetes".into()],
+            ..Default::default()
+        };
+        t.transcribe(crate::audio::wav_16k_mono(&[0.0; 1600]), &cfg)
+            .await
+            .unwrap();
+        let body = body_text(&server.received_requests().await.unwrap()[0]);
+        assert!(
+            body.contains("name=\"prompt\"\r\n\r\nVocabulary: Veilr, Kubernetes.\r\n"),
+            "{body}"
+        );
     }
 
     #[tokio::test]

@@ -119,3 +119,42 @@ describe("Audio devices section (F-AU-07)", () => {
     );
   });
 });
+
+describe("Word corrections", () => {
+  it("adds, edits and removes corrections", async () => {
+    const user = userEvent.setup();
+    open("transcription");
+    await user.type(await screen.findByLabelText("Correct spelling"), "Veilr");
+    await user.type(screen.getByLabelText(/Heard as/), "veiler, vailer");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(async () =>
+      expect((await ipc.settingsGet()).stt.corrections).toEqual([
+        { correct: "Veilr", heardAs: ["veiler", "vailer"] },
+      ]),
+    );
+    expect(screen.getByLabelText("Correct spelling")).toHaveValue("");
+
+    // Adding the same spelling again merges into the existing row.
+    await user.type(screen.getByLabelText("Correct spelling"), "Veilr");
+    await user.type(screen.getByLabelText(/Heard as \(optional/), "veil r");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    const heard = await screen.findByLabelText("Heard as for Veilr");
+    await waitFor(() => expect(heard).toHaveValue("veiler, vailer, veil r"));
+
+    await user.clear(heard);
+    await user.type(heard, "veyler{Enter}");
+    await waitFor(async () =>
+      expect((await ipc.settingsGet()).stt.corrections).toEqual([{ correct: "Veilr", heardAs: ["veyler"] }]),
+    );
+
+    // A blank spelling is not saved.
+    const spelling = screen.getByLabelText("Correct spelling for Veilr");
+    await user.clear(spelling);
+    await user.tab();
+    expect(spelling).toHaveValue("Veilr");
+
+    await user.click(screen.getByRole("button", { name: "Remove Veilr" }));
+    await waitFor(async () => expect((await ipc.settingsGet()).stt.corrections).toEqual([]));
+    expect(screen.queryByRole("list", { name: "Word corrections" })).not.toBeInTheDocument();
+  });
+});

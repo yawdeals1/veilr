@@ -7,7 +7,9 @@
 //! `language`, `punctuate`, `smart_format`; audio as binary frames; control messages
 //! `{"type":"KeepAlive"}`, `{"type":"Finalize"}` and `{"type":"CloseStream"}` as text
 //! frames; transcripts in `{"type":"Results","start","duration","is_final",
-//! "channel":{"alternatives":[{"transcript"}]}}`. The server closes a connection that
+//! "channel":{"alternatives":[{"transcript"}]}}`. The user's vocabulary is sent as one
+//! `keyterm` query pair per term (up to 100), which only Nova-3 models accept (checked
+//! December 2026); other models get no hints. The server closes a connection that
 //! gets no audio or KeepAlive for 10 s (NET-0001), so we send KeepAlive every 4 s of
 //! silence.
 //!
@@ -51,6 +53,10 @@ use crate::{check_model, check_ws_url, language_code, Backoff, KeySource, SttErr
 pub const LISTEN_URL: &str = "wss://api.deepgram.com/v1/listen";
 /// Model used when the settings name none.
 pub const DEFAULT_MODEL: &str = "nova-3";
+/// Models whose id starts with this accept `keyterm` hints.
+pub const KEYTERM_MODEL_PREFIX: &str = "nova-3";
+/// Most `keyterm` pairs one connection sends.
+pub const MAX_KEYTERMS: usize = 100;
 /// Display name in error messages.
 pub const NAME: &str = "Deepgram";
 /// Send a KeepAlive after this much time without audio (server closes after 10 s).
@@ -135,6 +141,11 @@ impl Inner {
                 // Deepgram's code-switching mode for "auto".
                 None => q.append_pair("language", "multi"),
             };
+            if model.starts_with(KEYTERM_MODEL_PREFIX) {
+                for term in cfg.vocabulary.iter().take(MAX_KEYTERMS) {
+                    q.append_pair("keyterm", term);
+                }
+            }
         }
         Ok(url)
     }
@@ -580,6 +591,35 @@ mod tests {
             ..Default::default()
         };
         assert!(e.inner.listen_url(&bad).is_err());
+    }
+
+    #[test]
+    fn vocabulary_becomes_keyterms_on_nova_3_only() {
+        let e = DeepgramEngine::with_url(
+            Arc::new(crate::MemoryKeys::new()),
+            "ws://127.0.0.1:9/v1/listen",
+        )
+        .unwrap();
+        let cfg = SttConfig {
+            language: "en".into(),
+            vocabulary: vec!["Veilr".into(), "Acme Cloud".into()],
+            ..Default::default()
+        };
+        let terms = |c: &SttConfig| -> Vec<String> {
+            e.inner
+                .listen_url(c)
+                .unwrap()
+                .query_pairs()
+                .filter(|(k, _)| k == "keyterm")
+                .map(|(_, v)| v.into_owned())
+                .collect()
+        };
+        assert_eq!(terms(&cfg), vec!["Veilr", "Acme Cloud"]);
+        let nova2 = SttConfig {
+            model: Some("nova-2".into()),
+            ..cfg.clone()
+        };
+        assert!(terms(&nova2).is_empty());
     }
 
     #[test]
